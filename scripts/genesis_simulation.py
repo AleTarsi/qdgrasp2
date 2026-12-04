@@ -13,6 +13,7 @@ import torch
 import genesis as gs
 import numpy as np
 from qdgrasp2.end_effectors import create_gripper, Gripper
+from qdgrasp2.device import genesis_backend
 
 from qdgrasp2.quaternions import quat_to_R_torch, quat_conjugate_torch, quat_rotate_torch
 from qdgrasp2.torch_utils import set_of_unique_per_row, count_unique_per_row
@@ -39,7 +40,7 @@ class Genesis_simulation:
         
     def build_scene(self, pop_size, w_t_obj, w_q_obj, scale_object, render_mode, object_name, end_effector_id, obj_vis_mode, robot_vis_mode, contact_vis):
         
-        gs.init(backend=gs.gpu, theme="dark")
+        gs.init(backend=genesis_backend(), theme="dark")
 
         self.scene = gs.Scene(
             sim_options=gs.options.SimOptions(

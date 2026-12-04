@@ -5,6 +5,7 @@ import torch
 import numpy as np
 from qdgrasp2.quaternions import quat_rotate_torch, quat_mult_torch, rotvec_to_quat_torch, quat_conjugate_torch
 from qdgrasp2.end_effectors import Gripper
+from qdgrasp2.device import DEVICE
 
 class Population:
     def __init__(self):
@@ -28,7 +29,7 @@ class Population:
     
     @staticmethod
     def random_finger_joints(n_random: int, ndof: int, qpos_init_min: torch.Tensor, qpos_init_max: torch.Tensor, gripper: Gripper) -> tuple[torch.Tensor, torch.Tensor]:
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         
         # Generate a random finger pose within the specified range for each individual in the population
         uniform_qpos = torch.rand(size=(n_random, ndof), dtype=torch.float32, device=device)
@@ -49,7 +50,7 @@ class Population:
     @staticmethod
     def gen_random_finger_pose(n_random: int, gripper: Gripper) -> torch.Tensor:
         
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         
         qpos_init_min = torch.tensor(gripper.ee_params["qpos_init_min"], dtype=torch.float32, device=device)
         qpos_init_max = torch.tensor(gripper.ee_params["qpos_init_max"], dtype=torch.float32, device=device)            
@@ -65,7 +66,7 @@ class Population:
         # TODO: Check if we need to change the finger mutation, now is equal to random case
         # An idea can be to open the fingers of a certain amount in degrees, proportionally to the force scaling use in the grasp mode.
         
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")   
+        device = DEVICE
         
         qpos_init_min = torch.tensor(gripper.ee_params["qpos_init_min"], dtype=torch.float32, device=device)
         qpos_init_max = torch.tensor(gripper.ee_params["qpos_init_max"], dtype=torch.float32, device=device)            
@@ -103,7 +104,7 @@ class Population:
         """Pick n_random regions of the box, favouring regions with few parents, and return their min and max corners.
         parents_obj_t_ee are the parents' fingertip points in the object frame (see tool_to_ee_translation)."""
 
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
 
         bin_per_axis = 3  # Number of regions to divide the space into
 
@@ -137,7 +138,7 @@ class Population:
     def generate_random_mutations(n_random: int, w_t_obj: np.ndarray, w_q_obj: np.ndarray, grasp_gen_bb: torch.tensor, gripper: Gripper, selected_parents: torch.Tensor = None) -> torch.Tensor:
         # TODO: Generate Grasping poses starting from the obj center, and using approaching vectors
         
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
           
         obj_min_corner = grasp_gen_bb[:, 0, :]
         obj_max_corner = grasp_gen_bb[:, 1, :]
@@ -191,7 +192,7 @@ class Population:
     @staticmethod
     def mutate_genomes(selected_parents, parents_w_t_objs, parents_w_q_objs, grasp_gen_bb, mutation_coef_xyz, mutation_coef_q, gripper: Gripper):
 
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         
         obj_t_tool = torch.tensor(selected_parents[:, Population.idx_translation()], dtype=torch.float32, device=device)
         obj_q_tool = torch.tensor(selected_parents[:, Population.idx_quaternion()], dtype=torch.float32, device=device)
@@ -281,7 +282,7 @@ class Population:
         else:
             selected_indices = np.random.choice(range(current_nb_parents), target_nb_success, replace=True)
         
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         
         selected_parents = torch.from_numpy(selected_parents[selected_indices]).to(device).float()
         parents_configs = torch.from_numpy(parents_configs[selected_indices]).to(device).float()

@@ -18,6 +18,7 @@ from qdgrasp2.quaternions import quat_rotate_torch, quat_mult_torch, quat_conjug
 from qdgrasp2.torch_utils import count_unique_per_row
 from qdgrasp2.utils import get_end_effector_params, get_number_of_parents, get_simulation_params
 from qdgrasp2.end_effectors import Gripper
+from qdgrasp2.device import DEVICE
 from dataclasses import dataclass
 from qdgrasp2.quaternions import rotvec_to_quat_torch
 
@@ -46,7 +47,7 @@ class EvaluationSimulation():
         self.simulator: Genesis_simulation = simulator
         
         # Used as buffer for neighbors score computation.
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         self.obj_t_tool_archive : torch.Tensor = torch.zeros((0, 3), device=device)
         self.obj_q_tool_archive : torch.Tensor = torch.zeros((0, 4), device=device)
         self.grasping_score_archive : torch.Tensor = torch.zeros((0,), device=device)
@@ -55,7 +56,7 @@ class EvaluationSimulation():
         self._first_batch_checked = False
     
     def randomize_obj_pose(self, pop_size: int, original_w_t_obj: np.ndarray, original_w_q_obj: np.ndarray):
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         random_rotation = torch.normal(mean=0.0, std=1.0, size=(pop_size, 4), dtype=torch.float32, device=device)
         random_rotation = random_rotation / torch.norm(random_rotation, dim=1, keepdim=True)  
         # The config pose comes as float64 numpy arrays: convert to float32 here, like everything else on the GPU
@@ -273,7 +274,7 @@ class EvaluationSimulation():
 
     def prepare_scene(self, grasp_configs: torch.Tensor = None, w_t_obj: torch.Tensor = None, w_q_obj: torch.Tensor = None, compliancy: str = "default", friction_value: float = 1.0, simulation_step: bool = True) -> None:
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         # Reset the simulation -> objects may move during discovery.
         # Set robot config to the robot config in the archive
@@ -296,7 +297,7 @@ class EvaluationSimulation():
     
     def evaluate_static_grasps(self, grasp_modes, pop_size, gripper: Gripper, fingers_dofs_idx: List[int], original_w_t_obj, original_w_q_obj, penetration_threshold, nb_steps_close, nb_steps_assess, verbose=False, debug=False, disable_tqdm=False):
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         # Close the fingers
         fingers_close_force = gripper.get_random_close_forces(pop_size, grasp_modes, norm = gripper.ee_params["finger_close_force"])
@@ -371,7 +372,7 @@ class EvaluationSimulation():
     
     def evaluate_obj_pose_resilience(self, grasp_configs, grasp_modes, pop_size, gripper: Gripper, fingers_dofs_idx: List[int], w_t_obj, w_q_obj, compliancy, penetration_threshold, nb_steps_assess, num_obj_pose_randomizations, disable_tqdm=False):
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         iter = num_obj_pose_randomizations
         
@@ -417,7 +418,7 @@ class EvaluationSimulation():
         Each is either a magnitude (float: random direction per env; the force direction is re-drawn three times
         during the test if randomize_force_dir) or a (pop_size, 3) tensor of explicit vectors.
         """
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         def random_unit_vectors():
             v = torch.normal(mean=0.0, std=1.0, size=(pop_size, 3), dtype=torch.float32, device=device)

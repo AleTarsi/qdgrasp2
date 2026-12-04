@@ -17,6 +17,7 @@ from qdgrasp2.quaternions import quat_mult_torch, rotvec_to_quat_torch
 from archive import Archive, BehaviorDescriptor
 from evaluation import EvaluationSimulation
 from qdgrasp2.end_effectors import create_gripper, Gripper
+from qdgrasp2.device import DEVICE
 
 from qdgrasp2.paths import LOCAL_DATA_DIR
 
@@ -78,7 +79,7 @@ class ReplaySimulation():
     
     def load_archive(self):
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         # Load the archive
         _, ids, genomes, grasping_score, grasp_configs, grasp_modes, n_evolutions, w_t_obj, w_q_obj = Archive.load_archive(self.run_name)
@@ -120,7 +121,7 @@ class ReplaySimulation():
                 
     def replay_grasp(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, render_mode=False):
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         good_grasps = 0
         failed_grasps = []
@@ -215,7 +216,7 @@ class ReplaySimulation():
     
     def compute_robustness_obj_pose(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj):
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
     
         n_perturbations = 10
         failure_count = torch.zeros(self.pop_size, dtype=torch.int32).to(device)
@@ -378,7 +379,7 @@ class ReplaySimulation():
             yaml.dump(results, f)
         
     def evaluate_archive(self, target_grasp_idx=None):
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions = self.load_archive()      
         
         # Select specific grasps from the archive if target_grasp_idx is provided

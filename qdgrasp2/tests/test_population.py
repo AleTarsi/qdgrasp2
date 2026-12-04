@@ -10,7 +10,7 @@ import torch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 from population import Population  # noqa: E402
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")  # the device Population uses
+from qdgrasp2.device import DEVICE  # the device Population uses
 BOX_MIN = torch.tensor([-0.04, -0.05, -0.064], device=DEVICE)
 BOX_MAX = torch.tensor([0.058, 0.053, 0.061], device=DEVICE)
 CELL = (BOX_MAX - BOX_MIN) / 3

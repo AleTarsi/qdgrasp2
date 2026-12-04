@@ -12,6 +12,7 @@ import torch
 from qdgrasp2.quaternions import quat_to_euler_torch, quat_mult_torch, quat_conjugate_torch, quat_rotate_torch
 from qdgrasp2.utils import quat_multiply, quat_to_rotvec, quat_conj
 from qdgrasp2.end_effectors import Gripper
+from qdgrasp2.device import DEVICE
 import json
 import time
 from population import Population
@@ -239,7 +240,7 @@ class Archive():
         obj_q_ee = quat_mult_torch(quat_conjugate_torch(tool_q_ee), obj_q_tool)
         obj_r_ee = quat_to_euler_torch(obj_q_ee)
         
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = DEVICE
         
         ### ROTATION SPACE
         bin_per_axis = qd_params["bin_per_axis_rot"]  # Number of regions to divide the space into

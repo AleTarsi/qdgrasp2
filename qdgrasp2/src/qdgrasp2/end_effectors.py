@@ -2,6 +2,7 @@ import pdb
 
 import numpy as np
 import torch
+from qdgrasp2.device import DEVICE
 from abc import ABC, abstractmethod
 try:
     from qdgrasp2.utils import get_end_effector_params
@@ -43,7 +44,7 @@ class FrankaHand(Gripper):
 
     @staticmethod
     def get_random_grasp_modes(pop_size: int):
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         return torch.zeros((pop_size,1), dtype=torch.int64, device=device) 
     
     @staticmethod
@@ -51,7 +52,7 @@ class FrankaHand(Gripper):
         return torch.zeros_like(grasp_modes).squeeze() + 10 # 5 contact tassels for each finger 
     
     def get_random_close_forces(self, pop_size: int, grasp_modes: torch.Tensor, norm: float):
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         return torch.tile(torch.tensor([-norm]*self.ee_params["ndof"], device=device), (pop_size, 1))
 
     def get_pregrasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
@@ -70,7 +71,7 @@ class UMI(Gripper):
 
     @staticmethod
     def get_random_grasp_modes(pop_size: int):
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         return torch.zeros((pop_size,1), dtype=torch.int64, device=device) 
     
     @staticmethod
@@ -78,7 +79,7 @@ class UMI(Gripper):
         return torch.zeros_like(grasp_modes).squeeze() + 2 # 1 for each finger
     
     def get_random_close_forces(self, pop_size: int, grasp_modes: torch.Tensor, norm: float):
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         return torch.tile(torch.tensor([-norm]*self.ee_params["ndof"], device=device), (pop_size, 1))
 
     def get_pregrasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
@@ -97,7 +98,7 @@ class WonikAllegro(Gripper):
         
     @staticmethod
     def get_random_grasp_modes(pop_size: int):
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         return torch.randint(0, 8, (pop_size, 1), device=device)
     
     @staticmethod
@@ -148,7 +149,7 @@ class WonikAllegro(Gripper):
     
     def get_random_close_forces(self, pop_size: int, grasp_modes: torch.Tensor, norm: float, random_factor: float = 0.25):
         
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        device = DEVICE
         
         low = 0.75
         mid = 1.0
@@ -213,7 +214,7 @@ if __name__ == "__main__":
     import time
     tic = time.time()
     gripper = create_gripper("wonik_allegro_hand")
-    grasps = gripper.get_random_close_forces(pop_size, torch.randint(0, 8, (pop_size,), device="cuda"), norm=gripper.ee_params["finger_close_force"])
+    grasps = gripper.get_random_close_forces(pop_size, torch.randint(0, 8, (pop_size,), device=DEVICE), norm=gripper.ee_params["finger_close_force"])
     print(f"Time taken for {pop_size} grasps: {time.time() - tic:.4f} seconds")
     pdb.set_trace()
     
