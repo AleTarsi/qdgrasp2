@@ -1,0 +1,18 @@
+# Simulation parameters
+sim_time_step: 0.002 # s simulation time step
+penetration_threshold: 0.005 # m
+# Grasp endurance test: constant external force and torque at the object's centre of mass (gravity is off).
+# Random directions during the search, one axis at a time in replay.
+perturbation_force_factor: 2.0 # force = factor * object mass * 9.81 N (1.0 = the object's own weight)
+perturbation_torque_arm: 0.02 # m, torque = force * arm
+
+offset_around_object: 0.005 # m
+
+object_pose: # obj pose in world frame
+  w_t_obj: [0.56, -0.08, 0.19] # m
+  w_q_obj: [0.0, -0.70710678, 0.0, 0.70710678] # Quaternion w, x, y, z
+
+visualize:
+  robot_collision: 'visual' # ['visual', 'collision', 'sdf']
+  object_collision: 'collision' # ['visual', 'collision', 'sdf']
+  contacts: False

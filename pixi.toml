@@ -1,0 +1,46 @@
+[workspace]
+authors = ["tarsi <tarsi@isir.upmc.fr>"]
+channels = ["conda-forge"]
+name = "qdgrasp2"
+platforms = ["linux-64"]
+version = "0.1.0"
+
+[activation]
+scripts = ["env.sh"]
+
+[tasks]
+# Generate a grasp archive. Extra arguments are passed through, e.g.
+#   pixi run main --object_name mug --end_effector_id franka_hand --qd_params_path config/Setup_00/qd_params.yaml
+main = { cmd = "python scripts/main.py", description = "Run QD grasp generation (scripts/main.py)" }
+# Re-evaluate a run's archive: pixi run replay [--run <folder in local_data/>] [--n_best N] ... (default: latest run)
+replay = { cmd = "python scripts/replay_simulation.py", description = "Re-evaluate a run's archive (scripts/replay_simulation.py)" }
+# Export a run's filtered archive to local_data/<run>/<object>.json: pixi run convert [--run <folder in local_data/>]
+convert = { cmd = "python scripts/convert_results.py", description = "Export a run's filtered archive to local_data/<run>/<object>.json" }
+test = { cmd = "pytest qdgrasp2/tests", description = "Run the unit tests" }
+
+[dependencies]
+python = "==3.10"
+cuda = ">=13.0.3,<14"
+cuda-toolkit = ">=13.0.3,<14"
+
+[pypi-dependencies]
+numpy = "==1.26.4"
+pyglet = ">=2.1.14, <3"
+tqdm = ">=4.67.3, <5"
+pandas = ">=2.3.3, <3"
+ipdb = ">=0.13.13, <0.14"
+scipy = ">=1.15.3, <2"
+pdbpp = ">=0.12.1, <0.13"
+pyquaternion = ">=0.9.9, <0.10"
+matplotlib = ">=3.10.9, <4"
+torch = { version = "==2.10.0", index = "https://download.pytorch.org/whl/cu128" }
+torchvision = { index = "https://download.pytorch.org/whl/cu128" }
+torchaudio = { index = "https://download.pytorch.org/whl/cu128" }
+genesis-world = ">=1.1.0, <2"
+open3d = ">=0.18.0, <0.19"
+roma = ">=1.6.1, <2" 
+
+qdgrasp2 = { path = "qdgrasp2", editable = true }
+ruamel-yaml = ">=0.19.1, <0.20"
+pytest = ">=8.3, <9"
+

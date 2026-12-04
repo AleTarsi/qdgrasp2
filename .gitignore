@@ -1,0 +1,9 @@
+build*/
+log/
+install*/
+*.zip
+__pycache__*/
+.vscode/
+local_data*/
+*.egg-info/
+.pixi/

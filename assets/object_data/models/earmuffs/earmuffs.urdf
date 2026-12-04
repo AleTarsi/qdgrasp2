@@ -1,0 +1,126 @@
+<?xml version="1.0"?>
+    <robot name="earmuffs">
+        <link name="object_link">
+            <visual>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="earmuffs.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </visual>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_0.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_1.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_2.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_3.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_4.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_5.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_6.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_7.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_8.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_9.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_10.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_11.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_12.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_13.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_14.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <geometry>
+                    <mesh filename="collision_parts/part_15.obj" scale="0.001 0.001 0.001" />
+                </geometry>
+            </collision>
+        
+            <inertial>
+                <origin rpy="0 0 0" xyz="0 0 0" />
+                <mass value="1.002843828" />
+                <inertia
+                    ixx="0.005652485"
+                    ixy="0.000000000"
+                    ixz="0.000000000"
+                    iyy="0.003732204"
+                    iyz="-0.000000000"
+                    izz="0.002768676" />
+            </inertial>
+        </link>
+        <link name="world"/>
+        <joint name="obj_joint" type="floating">
+            <parent link="world"/>
+            <child link="object_link"/>
+            <origin rpy="0 0 0" xyz="0 0 0"/>
+        </joint>
+    </robot>
+    

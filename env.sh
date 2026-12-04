@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Environment variables for this repository.
+# Sourced automatically by pixi on activation (`pixi run ...`, `pixi shell`), see [activation] in pixi.toml.
+# You can also source it manually: `source env.sh`.
+
+# Repository root: the folder of this file. Not PIXI_PROJECT_ROOT, which may belong to another active pixi project.
+# A QD_TRAJ_PATH already in your shell is ignored.
+export QD_TRAJ_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Configuration setup to load from config/<SETUP_NAME>/ (copied from config/Default if missing).
+# Choose it with QD_SETUP (e.g. `QD_SETUP=Setup_01 pixi run ...`); a SETUP_NAME already in your shell is ignored.
+export SETUP_NAME="${QD_SETUP:-Default}"
+
+# Object data folder: models/<name>/<name>.urdf, <name>_info.yaml, ....
+# Defaults to this repo's assets/object_data. To use another one, set OBJ_DATA_DIR before running,
+# e.g. `OBJ_DATA_DIR=~/code/sam6d/workspace/src/pose_estimation/object_data pixi run ...`.
+export OBJ_DATA_DIR="${OBJ_DATA_DIR:-$QD_TRAJ_PATH/assets/object_data}"

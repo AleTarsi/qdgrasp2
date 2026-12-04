@@ -1,0 +1,46 @@
+# Main parameters
+robot_id: "fer"
+end_effector_id: "wonik_allegro_hand" # ["franka_hand", "wonik_allegro_hand"]
+pop_size: 10
+nb_generations: 15
+object_name: "reconstructed_glove_sam3d"
+
+# Genetic algorithm parameters
+mutation_coef_q: 0.3 # radians
+mutation_coef_xyz: 0.25 # percentage of the object bounding box diagonal
+
+# Behavior descriptor parameters
+bin_per_axis_rot: 8
+bin_per_axis_trans: 8
+
+# Number Obj. Pose Randomizations
+num_obj_pose_randomizations: 1
+
+# Minimum Score to be considered a successful grasp
+grasping_threshold: 0.05
+
+# Thresholds for filtering archive entries
+archive_thresholds: 
+  min_grasp_score: 0.70
+  force_endurance_threshold: 0.15
+  contact_threshold: 0.2
+  obj_motion_threshold: 0.0
+  finger_motion_threshold: 0.0
+  obj_pose_resilience_threshold: 0.0
+  evolution_threshold: 0.0
+
+# Maximum size of the archive
+archive_max_size: 750
+
+# Candidate generation: batches of pop_size candidates are drawn until pop_size pass IK, the box and penetration checks.
+# The run stops with an error after this many batches (the mug needs about 6).
+max_candidate_batches: 50
+
+# Grasping evaluation weights
+score_weights:
+  w_force_endure: 0.20
+  w_contact_surf: 0.35
+  w_obj_motion: 0.05
+  w_finger_motion: 0.05
+  w_obj_pose_resilience: 0.2
+  w_num_evolutions: 0.35
