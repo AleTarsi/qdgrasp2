@@ -116,7 +116,7 @@ class ReplaySimulation():
             clearance = 0.01
         else:
             clearance = 0.0
-        pregrasp_configs = self.gripper.get_pregrasp_pose(grasp_configs, self.finger_dofs_idx, grasp_modes, clearance=clearance)
+        pregrasp_configs = self.gripper.perturbate_grasp_pose(grasp_configs, self.finger_dofs_idx, grasp_modes, clearance=clearance)
 
         return ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions
                 

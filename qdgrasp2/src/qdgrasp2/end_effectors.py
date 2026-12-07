@@ -33,7 +33,7 @@ class Gripper(ABC):
         return self.end_effector_id
     
     @abstractmethod
-    def get_pregrasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
+    def perturbate_grasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
         pass
 
 class FrankaHand(Gripper):
@@ -55,7 +55,7 @@ class FrankaHand(Gripper):
         device = DEVICE
         return torch.tile(torch.tensor([-norm]*self.ee_params["ndof"], device=device), (pop_size, 1))
 
-    def get_pregrasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
+    def perturbate_grasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
         grasp_configs = grasp_configs.clone()
         grasp_configs[:, finger_joints_idx] += clearance
         qpos_min = torch.tensor(self.ee_params["qpos_min"], dtype=grasp_configs.dtype, device=grasp_configs.device)
@@ -82,7 +82,7 @@ class UMI(Gripper):
         device = DEVICE
         return torch.tile(torch.tensor([-norm]*self.ee_params["ndof"], device=device), (pop_size, 1))
 
-    def get_pregrasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
+    def perturbate_grasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
         grasp_configs = grasp_configs.clone()
         grasp_configs[:, finger_joints_idx] += clearance
         qpos_min = torch.tensor(self.ee_params["qpos_min"], dtype=grasp_configs.dtype, device=grasp_configs.device)
@@ -172,7 +172,7 @@ class WonikAllegro(Gripper):
 
         return grasps * norm
     
-    def get_pregrasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
+    def perturbate_grasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
 
             grasp_configs = grasp_configs.clone()
             finger_motion = torch.zeros((grasp_configs.shape[0], len(finger_joints_idx)))

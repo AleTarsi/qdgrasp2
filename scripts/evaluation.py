@@ -370,41 +370,41 @@ class EvaluationSimulation():
         
         return obj_t_tool, obj_q_tool, w_t_obj, w_q_obj, genome_joint_config, finger_qpos_final, grasping_validity, contact_surface_score, contacts_idx, score_t, score_r, finger_vel_score
     
-    def evaluate_obj_pose_resilience(self, grasp_configs, grasp_modes, pop_size, gripper: Gripper, fingers_dofs_idx: List[int], w_t_obj, w_q_obj, compliancy, penetration_threshold, nb_steps_assess, num_obj_pose_randomizations, disable_tqdm=False):
-        
+
+    def evaluate_obj_pose_resilience(self, grasp_configs, grasp_modes, pop_size, gripper: Gripper, fingers_dofs_idx: List[int],
+                                      w_t_obj, w_q_obj, compliancy, penetration_threshold, force, torque, contacts_idx,
+                                      nb_steps_force, randomize_force_dir, num_obj_pose_randomizations, disable_tqdm=False):
+        """Pose resilience with the push test: for each randomization, add small noise to the object pose, re-grasp, run
+        evaluate_dynamic_grasps with the same force and torque, and average the endurance scores (0..1)."""
         device = DEVICE
-        
         iter = num_obj_pose_randomizations
-        
-        sum_validity = torch.zeros((pop_size,), device=device)
+        sum_force_endurance = torch.zeros((pop_size,), device=device)
+        if iter <= 0:
+            # Test switched off: score 0 for every grasp (dividing by iter would give NaN scores)
+            return sum_force_endurance
         for i in range(iter):
-            
             t_noise = torch.normal(mean=0.0, std=0.0025, size=(pop_size, 3)).to(device)
             q_noise = rotvec_to_quat_torch(torch.normal(mean=0.0, std=0.025, size=(pop_size, 3)).to(device))
             local_w_t_obj_noisy = w_t_obj + t_noise
             local_w_q_obj_noisy = quat_mult_torch(w_q_obj, q_noise)
-            
-            ##### Reset the scene and prepare the robot for static evaluation
-            self.prepare_scene(grasp_configs, w_t_obj=local_w_t_obj_noisy, w_q_obj=local_w_q_obj_noisy, compliancy=compliancy, simulation_step=True)
-            
-            # Close the fingers
-            fingers_close_force = gripper.get_random_close_forces(pop_size, grasp_modes, norm = gripper.ee_params["finger_close_force"])
-            self.simulator.close_fingers_velocity(fingers_close_force, fingers_dofs_idx)
-            
-            for _ in tqdm(range(nb_steps_assess), desc="Closing fingers as fast as possible", disable=disable_tqdm):
-                self.simulator.simulation_step() 
-            
-            # Score the contact and determine if the grasp is valid
-            grasping_validity, contacts_idx = self.simulator.simulation_utils_contact_detection(
-                    gripper=gripper,
-                    penetration_threshold=penetration_threshold,
-                    fingers_dofs_idx=fingers_dofs_idx,
-                    verbose=False,
-                    debug=False)
-            sum_validity += grasping_validity.int()
 
-        return sum_validity / iter
-    
+            ##### Reset the scene with the noisy object pose, then push (evaluate_dynamic_grasps closes the fingers)
+            self.prepare_scene(grasp_configs, w_t_obj=local_w_t_obj_noisy, w_q_obj=local_w_q_obj_noisy, compliancy=compliancy, simulation_step=True)
+            sum_force_endurance += self.evaluate_dynamic_grasps(
+                grasp_modes=grasp_modes,
+                pop_size=pop_size,
+                gripper=gripper,
+                fingers_dofs_idx=fingers_dofs_idx,
+                force=force,
+                torque=torque,
+                penetration_threshold=penetration_threshold,
+                contacts_idx=contacts_idx,
+                nb_steps_force=nb_steps_force,
+                disable_tqdm=disable_tqdm,
+                randomize_force_dir=randomize_force_dir,
+            )
+        return sum_force_endurance / iter
+
     def perturbation_magnitudes(self, force_factor: float, torque_arm: float):
         """Force [N] and torque [Nm] of the endurance test: force = force_factor * object weight, torque = force * torque_arm."""
         force = force_factor * self.simulator.object_mass * GRAVITY
@@ -417,6 +417,8 @@ class EvaluationSimulation():
         A constant external force [N] and torque [Nm] act at the object's centre of mass, in the world frame.
         Each is either a magnitude (float: random direction per env; the force direction is re-drawn three times
         during the test if randomize_force_dir) or a (pop_size, 3) tensor of explicit vectors.
+
+        The score is the last step at which the grasp is valid, divided by the number of steps.
         """
         device = DEVICE
         
@@ -451,15 +453,7 @@ class EvaluationSimulation():
             
             # Check contacts did not change from initial grasp and grasp after applying force
             # padded with 9999 value - assuming the maximum contact id is less than 9999
-            if gripper.end_effector_id == "wonik_allegro_hand":
-                # TODO: to improve this I should group up as same contact the 5 boxes in the same finger, using a method of the gripper class.
-                dim_min = min(new_contacts_idx.shape[1], contacts_idx.shape[1])
-                contact_history_mask = torch.all(new_contacts_idx[:, :dim_min] == contacts_idx[:, :dim_min], dim=1)
-            else:
-                contact_history_mask = torch.ones_like(grasping_validity, device=device).bool()
-            mask = valid_history & grasping_validity & contact_history_mask
-            # Latch failures: once a grasp fails (or its contacts change) it stays failed, so the score is the last step held without interruption.
-            valid_history = mask
+            mask = grasping_validity
             
             force_endurance_score = torch.where(mask, (i/(nb_steps_force-1)), force_endurance_score)
 
@@ -583,7 +577,11 @@ class EvaluationSimulation():
             w_q_obj=modified_w_q_obj,
             compliancy=compliancy,
             penetration_threshold=penetration_threshold,
-            nb_steps_assess=nb_steps_assess,
+            force=perturbation_force,
+            torque=perturbation_torque,
+            contacts_idx=contacts_idx,
+            nb_steps_force=nb_steps_force,
+            randomize_force_dir=randomize_force_dir,
             num_obj_pose_randomizations=num_obj_pose_randomizations,
             disable_tqdm=disable_tqdm,
         )

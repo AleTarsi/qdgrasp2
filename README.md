@@ -109,7 +109,7 @@ the fingers.
 **3. Gripper class.** In [end_effectors.py](qdgrasp2/src/qdgrasp2/end_effectors.py), subclass `Gripper` and
 register it in `create_gripper`. It defines the grasp modes (`number_of_grasp_modes`,
 `get_random_grasp_modes`, `mode2nfingers`), the closing forces per mode (`get_random_close_forces`) and the
-pre-grasp opening (`get_pregrasp_pose`). For a parallel gripper, copy `FrankaHand`.
+pre-grasp opening (`perturbate_grasp_pose`). For a parallel gripper, copy `FrankaHand`.
 
 
 ## Acknowledgement

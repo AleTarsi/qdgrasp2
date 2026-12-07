@@ -317,6 +317,8 @@ class Archive():
                 num_evolutions = self.archive_map[key]["n_evolutions"]
                 if euclidean_distance > 2e-3 or angular_distance > 2e-2:
                     num_evolutions += 1
+                else:
+                    num_evolutions = 0  # a new grasp close to the current one restarts the count
                 evolution_score = self.compute_evolutionary_score(num_evolutions) * evolution_stage + (1-evolution_stage)* self.compute_novelty_score(num_evolutions)
                 
                 if new_fitness > existing_fitness:
