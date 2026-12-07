@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from archive import Archive
+from evaluation import EvaluationSimulation
 from genesis_simulation import Genesis_simulation
 from qdgrasp2.device import DEVICE
 from qdgrasp2.paths import LOCAL_DATA_DIR
@@ -19,7 +20,55 @@ from qdgrasp2.quaternions import quat_mult_torch, quat_rotate_torch
 from qdgrasp2.utils import get_qd_params
 
 
-def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False):
+def test_grasp_stability(evaluator, grasp, joint_indices, obj_position, obj_quaternion):
+    """Close the gripper and check whether it retains valid contact under the object's weight."""
+    simulator = evaluator.simulator
+    gripper = simulator.gripper
+    finger_dofs = simulator.get_end_effector_joints_idx()
+    grasp_mode = torch.tensor([[grasp["grasp_mode"]]], device=DEVICE)
+    closed = simulator.robot.get_dofs_position().clone()
+    closed[:, joint_indices] = closed.new_tensor(grasp["arm_joint_positions"] + grasp["finger_joint_positions"])
+    pregrasp = gripper.get_pregrasp_pose(closed, finger_dofs, grasp_mode)
+    evaluator.prepare_scene(
+        pregrasp, obj_position[None], obj_quaternion[None],
+        compliancy="stiff", simulation_step=False,
+    )
+    threshold = simulator.sim_params["penetration_threshold"]
+    dt = simulator.sim_params["sim_time_step"]
+    contact = evaluator.evaluate_static_grasps(
+        grasp_modes=grasp_mode,
+        pop_size=1,
+        gripper=gripper,
+        fingers_dofs_idx=finger_dofs,
+        original_w_t_obj=obj_position[None],
+        original_w_q_obj=obj_quaternion[None],
+        penetration_threshold=threshold,
+        nb_steps_close=max(1, round(0.3 / dt)),
+        nb_steps_assess=max(1, round(0.3 / dt)),
+        disable_tqdm=True,
+    )
+    valid, contact_indices = contact[6], contact[8]
+    weight = closed.new_tensor([[0.0, 0.0, -9.81 * simulator.object_mass]])
+    endurance = evaluator.evaluate_dynamic_grasps(
+        grasp_modes=grasp_mode,
+        pop_size=1,
+        gripper=gripper,
+        fingers_dofs_idx=finger_dofs,
+        force=weight,
+        torque=torch.zeros_like(weight),
+        penetration_threshold=threshold,
+        contacts_idx=contact_indices,
+        nb_steps_force=max(2, round(0.5 / dt)),
+        disable_tqdm=True,
+        randomize_force_dir=False,
+    )
+    valid_after, _ = simulator.simulation_utils_contact_detection(gripper, threshold, finger_dofs)
+    if not valid.item():
+        return "Unstable (no valid contact after closing)"
+    return "Stable under weight" if endurance.item() >= 1.0 and valid_after.item() else "Unstable under weight"
+
+
+def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False, physics=False):
     """Scan all archive elites at one pose and rank them by grasp plus IK quality."""
     if not np.isfinite(position_radius) or position_radius < 0:
         raise ValueError("Position radius must be finite and nonnegative.")
@@ -33,6 +82,7 @@ def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False):
     sampled_quaternion = rng.normal(size=4)
     sampled_quaternion /= np.linalg.norm(sampled_quaternion)
     reachable = []
+    viewer = viewer or physics
 
     simulator = None
     try:
@@ -41,19 +91,21 @@ def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False):
             robot_id = info.get("robot_id", params["robot_id"])
             simulator = Genesis_simulation(end_effector_id, robot_id)
             batch_size = max(1, min(256, len(ids)))
-            simulator.build_scene(
-                pop_size=batch_size,
+            scene_args = dict(
                 w_t_obj=tuple(sampled_position),
                 w_q_obj=tuple(sampled_quaternion),
                 scale_object=1,
-                render_mode=viewer,
                 object_name=info["object_name"],
                 end_effector_id=end_effector_id,
                 obj_vis_mode=simulator.sim_params["vis_object_collision"],
                 robot_vis_mode=simulator.sim_params["vis_robot_collision"],
                 contact_vis=False,
-                rendered_envs_idx=[0] if viewer else None,
-                # Keep the one displayed environment at the camera's origin.
+            )
+            simulator.build_scene(
+                **scene_args,
+                pop_size=batch_size,
+                render_mode=viewer and not physics,
+                rendered_envs_idx=[0] if viewer and not physics else None,
                 center_envs_at_origin=not viewer,
             )
             arm_dofs = simulator.get_robot_joints_idx()
@@ -102,6 +154,11 @@ def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False):
         }, indent=2) + "\n", encoding="utf-8")
         print(f"IK found {len(reachable)}/{len(ids)} endpoint solutions. Results: {output}", flush=True)
 
+        if physics:
+            gs.destroy()
+            simulator.build_scene(**scene_args, pop_size=1, render_mode=True)
+            evaluator = EvaluationSimulation(simulator)
+
         if viewer and simulator.scene.viewer.is_alive():
             scene_viewer = simulator.scene.viewer
             # Genesis exposes screen captions through its Pyrender viewer.
@@ -113,8 +170,9 @@ def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False):
             while scene_viewer.is_alive():
                 if reachable and monotonic() >= next_change:
                     number, grasp = next(playback)
-                    joint_positions = grasp["arm_joint_positions"] + grasp["finger_joint_positions"]
-                    simulator.robot.set_dofs_position([joint_positions], joint_indices, envs_idx=[0])
+                    if not physics:
+                        joint_positions = grasp["arm_joint_positions"] + grasp["finger_joint_positions"]
+                        simulator.robot.set_dofs_position([joint_positions], joint_indices, envs_idx=[0])
                     caption = (
                         f"Grasp {number}/{len(reachable)}   |   ID {grasp['id']}"
                         f"   |   Total {grasp['total_quality']:.4f}"
@@ -130,7 +188,23 @@ def scan_grasp_ik(run="", seed=None, position_radius=0.05, viewer=False):
                             "color": (1.0, 1.0, 1.0, 1.0),
                             "scale": 1.0,
                         }]
+                        if physics:
+                            viewer_flags["caption"].append({
+                                **viewer_flags["caption"][0],
+                                "text": "Closing fingers and testing stability",
+                                "location": TextAlign.BOTTOM_CENTER,
+                            })
                     scene_viewer.update(force=True)
+                    if physics:
+                        print(f"{caption}   |   Testing stability", flush=True)
+                        stability = test_grasp_stability(evaluator, grasp, joint_indices, obj_position, obj_quaternion)
+                        with scene_viewer.lock:
+                            viewer_flags["caption"] = [
+                                viewer_flags["caption"][0],
+                                {**viewer_flags["caption"][0], "text": stability, "location": TextAlign.BOTTOM_CENTER},
+                            ]
+                        scene_viewer.update(force=True)
+                        caption = f"{caption}   |   {stability}"
                     next_change = monotonic() + 2.0
                     print(caption, flush=True)
                 scene_viewer.update()
@@ -147,5 +221,6 @@ if __name__ == "__main__":
     parser.add_argument("--position-radius", type=float, default=0.05,
                         help="Maximum translation offset per axis in meters.")
     parser.add_argument("--viewer", action="store_true", help="Cycle through reachable grasps every two seconds.")
+    parser.add_argument("--physics", action="store_true", help="Open the viewer and test each grasp under the object's weight.")
     args = parser.parse_args()
-    scan_grasp_ik(args.run, args.seed, args.position_radius, args.viewer)
+    scan_grasp_ik(args.run, args.seed, args.position_radius, args.viewer, args.physics)

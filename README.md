@@ -77,6 +77,8 @@ orientation and a translation within 5 cm per axis of the configured object posi
 from highest to lowest total quality (grasp quality plus IK quality), holding each for two seconds.
 The scan checks joint limits and pose error
 at the grasp endpoint. Real execution also requires a collision-free trajectory.
+Add `--physics` to watch the robot close its fingers and test whether the grasp holds under the
+object's weight for half a second. The viewer reports the result for each grasp.
 
 `pixi run main ... --export` runs the export at the end of the search. To generate and export several objects
 one after another, stopping at the first failure:
