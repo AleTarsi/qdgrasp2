@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 
-import pdb
-
 import numpy as np
 import torch
 import json
@@ -46,16 +44,15 @@ class ReplaySimulation():
         if n_best <= 0:
             n_best = archive_info["nbr_succes_in_archive"]
         if pop_size <= 0:
-            pop_size = archive_info["pop_size"]
+            pop_size = n_best
             
         # Set the number of best grasps to evaluate
-        self.n_best = min(n_best, archive_info["nbr_succes_in_archive"])
-        new_pop_size = min(pop_size, archive_info["nbr_succes_in_archive"])
+        self.n_best = min(n_best, pop_size, archive_info["nbr_succes_in_archive"])
         
         # Setup Simulation
         simulator = Genesis_simulation(end_effector_id=self.qd_params["end_effector_id"], robot_id=self.qd_params["robot_id"])
         simulator.build_scene(
-            pop_size=new_pop_size,
+            pop_size=self.n_best,
             w_t_obj= self.sim_params["w_t_obj"],
             w_q_obj= self.sim_params["w_q_obj"],
             scale_object=1,
@@ -73,7 +70,7 @@ class ReplaySimulation():
         print(f"Perturbation: {self.perturbation_force:.2f} N, {self.perturbation_torque:.3f} Nm "
               f"(factor {self.sim_params['perturbation_force_factor']} x weight, mass {simulator.object_mass:.3f} kg)")
         
-        self.pop_size = new_pop_size
+        self.pop_size = self.n_best
         self.finger_dofs_idx = simulator.get_end_effector_joints_idx()
 
     
@@ -119,7 +116,7 @@ class ReplaySimulation():
 
         return ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions
                 
-    def replay_grasp(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, render_mode=False):
+    def replay_grasp(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions):
         
         device = DEVICE
         
@@ -127,8 +124,6 @@ class ReplaySimulation():
         failed_grasps = []
     
         self.evaluator.prepare_scene(pregrasp_configs, w_t_obj=w_t_obj, w_q_obj=w_q_obj, compliancy="stiff", simulation_step=True)
-        if render_mode:
-            pdb.set_trace()
         
         grasping_score, grasping_validity = (
             self.evaluator.evaluation_process(
@@ -173,14 +168,14 @@ class ReplaySimulation():
     def compute_robustness_external_wrenches(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj):
     
         motions = ['-x', '+x', '-y', '+y', '-z', '+z']
-        force_endurance_score = torch.zeros((self.pop_size,len(motions)))
+        force_endurance_score = pregrasp_configs.new_zeros((self.pop_size, len(motions)))
             
         # Check the grasp quality
         for m in range(len(motions)):
             
             # Force and torque on the object along/around one axis at a time
-            force = torch.zeros((self.pop_size, 3))
-            torque = torch.zeros((self.pop_size, 3))
+            force = pregrasp_configs.new_zeros((self.pop_size, 3))
+            torque = pregrasp_configs.new_zeros((self.pop_size, 3))
             force[:, m//2] = self.perturbation_force if motions[m][0] == '+' else -self.perturbation_force
             torque[:, m//2] = self.perturbation_torque if motions[m][0] == '+' else -self.perturbation_torque
             
@@ -398,7 +393,7 @@ class ReplaySimulation():
         
         # Start evaluation process
         
-        good_grasps, static_grasp_score, failed_grasps, grasp_validity = self.replay_grasp(grasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, render_mode)
+        good_grasps, static_grasp_score, failed_grasps, grasp_validity = self.replay_grasp(grasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions)
         robustness_obj_pose, valid_attempts, total_attempts, failure_count = self.compute_robustness_obj_pose(pregrasp_configs, grasp_modes, w_t_obj, w_q_obj)
         robustness_ext_wrench, dynamic_grasp_score = self.compute_robustness_external_wrenches(pregrasp_configs, grasp_modes, w_t_obj, w_q_obj)
         H_t, H_r, H_j, total_entropy = self.compute_grasp_diversity(genomes)
@@ -413,7 +408,8 @@ if __name__ == "__main__":
     arg_parser.add_argument("--run", type=str, default="", help="Run folder name or path in local_data/. Default: the latest run.")
     arg_parser.add_argument("--obj_name", type=str, default="", help="Object to replay the grasps on. Default: the run's own object.")
     arg_parser.add_argument("--n_best", type=int, default=-1, help="Number of best grasps to evaluate.")
-    arg_parser.add_argument("--pop_size", type=int, default=-1, help="Population size for the optimization.")
+    arg_parser.add_argument("--pop_size", type=int, default=-1, help="Maximum number of grasps to evaluate in parallel.")
+    arg_parser.add_argument("--viewer", action="store_true", help="Show the Genesis viewer during replay.")
     args = arg_parser.parse_args()
     
     target_grasp_idx = None
@@ -424,26 +420,14 @@ if __name__ == "__main__":
     # ##################################################
     # target_grasp_idx = [196]
     # args.pop_size = 1
-    # args.render_mode = True
     # ##################################################
-    
-    if args.pop_size <= 10 and args.n_best > 0: 
-        render_mode = True
-    else:
-        render_mode = False
-    
-    render_mode = True
     
     rs = ReplaySimulation(
         obj_name=args.obj_name,
         n_best=args.n_best,
         pop_size=args.pop_size,
-        render_mode=render_mode,
+        render_mode=args.viewer,
         run=args.run
     )
     
     rs.evaluate_archive(target_grasp_idx=target_grasp_idx)
-    
-    
-
-    
