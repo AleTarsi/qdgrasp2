@@ -14,13 +14,14 @@ from evaluation import EvaluationSimulation
 from genesis_simulation import Genesis_simulation
 
 import torch
-from qdgrasp2.end_effectors import create_gripper, Gripper
+from qdgrasp2.end_effectors import create_gripper
+from qdgrasp2.gripper import Gripper
 
 
-class QDTrajectory():
-    "Defines QDTraj"
+class QDGrasp():
+    "Quality-diversity grasp search: the archive, the evaluation in simulation and the generation loop"
 
-    def __init__(self, qd_params_path, object_name="", end_effector_id=""):
+    def __init__(self, qd_params_path, object_name="", end_effector_id="", pop_size=None):
         
         # qd_params.yaml, with the command-line overrides applied; both phases use these
         qd_params = get_qd_params(qd_params_path)
@@ -28,6 +29,8 @@ class QDTrajectory():
             qd_params["object_name"] = object_name
         if end_effector_id != "":
             qd_params["end_effector_id"] = end_effector_id
+        if pop_size is not None:
+            qd_params["pop_size"] = pop_size
         self.qd_params = qd_params
         sim_params = get_simulation_params()
         
@@ -65,7 +68,7 @@ class QDTrajectory():
         self.qd_evaluation = EvaluationSimulation(simulator)
         
     def genereation_iteration_process(self, start_time):
-        "This function is the core of QDTraj, it is the generation loop based on selection-mutation and evaluation process"
+        "Core of the search: the generation loop based on selection-mutation and evaluation process"
 
         qd_params = self.qd_params
         sim_params = get_simulation_params()
@@ -91,9 +94,6 @@ class QDTrajectory():
         
         for generation in tqdm(range(nb_generations), desc="total_generations"):
             
-            # At early evolution stages keep exploring regions that were less explored. At later stages, focus on improving the best solutions.
-            evolution_stage = 0 if generation/nb_generations < 0.2 else 1
-            
             rand_w_t_obj, rand_w_q_obj = self.qd_evaluation.randomize_obj_pose(pop_size=pop_size, original_w_t_obj=original_w_t_obj, original_w_q_obj=original_w_q_obj)
             
             self.qd_evaluation.prepare_scene(
@@ -118,8 +118,8 @@ class QDTrajectory():
                 pop_size=qd_params["pop_size"],
                 original_w_t_obj=rand_w_t_obj,
                 original_w_q_obj=rand_w_q_obj,
-                mutation_coef_xyz=qd_params["mutation_coef_xyz"],
-                mutation_coef_q=qd_params["mutation_coef_q"],
+                mutation_position_range=qd_params["mutation_position_range"],
+                mutation_rotation_range=qd_params["mutation_rotation_range"],
                 penetration_threshold=sim_params["penetration_threshold"],
                 max_candidate_batches=qd_params["max_candidate_batches"],
             )
@@ -142,6 +142,8 @@ class QDTrajectory():
                     perturbation_force=perturbation_force,
                     perturbation_torque=perturbation_torque,
                     num_obj_pose_randomizations=qd_params["num_obj_pose_randomizations"],
+                    obj_pose_noise_t_std=qd_params["obj_pose_noise_t_std"],
+                    obj_pose_noise_r_std=qd_params["obj_pose_noise_r_std"],
                     compliancy="default",
                     score_weights=qd_params["score_weights"],
                     penetration_threshold=sim_params["penetration_threshold"],
@@ -149,9 +151,10 @@ class QDTrajectory():
                 )
             )
             
-            if gripper.end_effector_id == "wonik_allegro_hand":
-                finger_qpos_final = finger_qpos_final[:, [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]
-                
+            # The archive genome may store the fingers in another order than the simulator (Allegro: thumb first,
+            # for a downstream tool). genome_joint_config keeps the simulator order.
+            finger_qpos_final = gripper.finger_qpos_to_archive_order(finger_qpos_final)
+
             ordered_archive = self.qd_archive.store(
                 obj_t_tool, 
                 obj_q_tool, 
@@ -166,7 +169,6 @@ class QDTrajectory():
                 single_scores,
                 generation,
                 pop_size,
-                evolution_stage,
                 qd_params
             )
             
@@ -190,7 +192,11 @@ def main():
     parser = ArgumentParser()
     parser.add_argument("--object_name", type=str, default="", help="Default: object_name in qd_params.yaml.")
     parser.add_argument("--end_effector_id", type=str, default="",
-                        help="Default: end_effector_id in qd_params.yaml. One of the grippers in end_effector.yaml.")
+                        help="Default: end_effector_id in qd_params.yaml. Must be the hand the setup's end_effector.yaml specifies.")
+    parser.add_argument("--pop_size", type=int, default=None,
+                        help="Default: pop_size in qd_params.yaml. Grasps simulated in parallel per generation, one "
+                             "environment each: more finds more and better grasps, but costs more time and GPU memory. "
+                             "10 or less opens the viewer.")
     parser.add_argument("--qd_params_path", type=str, default=None)
     parser.add_argument("--export", action="store_true",
                         help="At the end, export this run's filtered archive to local_data/<run>/<object>.json (as convert_results.py does).")
@@ -198,12 +204,12 @@ def main():
     
     
     start : float = time.time()
-    QDTraj_algo : QDTrajectory = QDTrajectory(args.qd_params_path, args.object_name, args.end_effector_id)
-    QDTraj_algo.genereation_iteration_process(start_time=start)
+    qd_grasp: QDGrasp = QDGrasp(args.qd_params_path, args.object_name, args.end_effector_id, args.pop_size)
+    qd_grasp.genereation_iteration_process(start_time=start)
     
     if args.export:
         from convert_results import export_run
-        export_run(QDTraj_algo.qd_archive.run_name)
+        export_run(qd_grasp.qd_archive.run_name)
     
     width = 35
     text = "END"

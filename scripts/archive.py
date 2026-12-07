@@ -10,8 +10,7 @@ import os
 
 import torch
 from qdgrasp2.quaternions import quat_to_euler_torch, quat_mult_torch, quat_conjugate_torch, quat_rotate_torch
-from qdgrasp2.utils import quat_multiply, quat_to_rotvec, quat_conj
-from qdgrasp2.end_effectors import Gripper
+from qdgrasp2.gripper import Gripper
 from qdgrasp2.device import DEVICE
 import json
 import time
@@ -43,15 +42,6 @@ class Archive():
         self.archive_path = os.path.join(LOCAL_DATA_DIR, experiment_name, ".archive")
         os.makedirs(os.path.join(LOCAL_DATA_DIR, experiment_name), exist_ok=True)
     
-    @staticmethod
-    def compute_evolutionary_score(n_evolutions):
-        return (1-np.exp(-n_evolutions / 5)) # when n_evolutions = 5, evolution_score = 0.63 * w_num_evolutions
-    
-    @staticmethod
-    def compute_novelty_score(n_evolutions):
-        return (np.exp(-n_evolutions / 5)) # when n_evolutions = 5, evolution_score = 0.63 * w_num_evolutions
-    
-
     def select_MAP_Elite_Success_Explorer(self, pop_size):
         "Return a list of genomes to be mutated, selected from the archive and random individuals."
         
@@ -109,7 +99,6 @@ class Archive():
             "grasping_score": grasping_score,
             "single_scores": single_scores,
             "behavior_descriptor": tuple(int(x) for x in behavior_descriptor),
-            "n_evolutions": 0,
             "genome_joint_config": genome_joint_config,
             "w_t_obj": w_t_obj,
             "w_q_obj": w_q_obj
@@ -120,9 +109,8 @@ class Archive():
             "id": "str",
             "genome": "[x,y,z,qw,qx,qy,qz,finger_dofs]",
             "grasping_score": "float",
-            "single_scores": ["force_endurance_score", "contact_surface_score", "obj_motion_score", "finger_vel_score", "obj_pose_resilience", "evolution_score"],
+            "single_scores": ["force_endurance_score", "contact_surface_score", "obj_motion_score", "finger_vel_score", "obj_pose_resilience"],
             "behavior_descriptor": "[x,y,z,roll,pitch,yaw,grasp_mode]",
-            "n_evolutions": "int",
             "genome_joint_config": "[joint1, joint2, ...]",
             "w_t_obj": "[x,y,z]",
             "w_q_obj": "[qw,qx,qy,qz]"
@@ -172,7 +160,6 @@ class Archive():
         grasping_score = []
         grasp_configs = []
         grasp_modes = []
-        n_evolutions = []
         w_t_obj = []
         w_q_obj = []
         with open(archive_path, 'r') as f:
@@ -185,11 +172,10 @@ class Archive():
                 grasp_configs.append(data["genome_joint_config"])
                 grasping_score.append(data["grasping_score"])
                 grasp_modes.append(data["behavior_descriptor"][BehaviorDescriptor.get_graspmode()])
-                n_evolutions.append(data["n_evolutions"])
                 w_t_obj.append(data["w_t_obj"])
                 w_q_obj.append(data["w_q_obj"])
             
-        return run_name, np.array(ids), np.array(genomes), np.array(grasping_score), np.array(grasp_configs), np.array(grasp_modes), np.array(n_evolutions), np.array(w_t_obj), np.array(w_q_obj)
+        return run_name, np.array(ids), np.array(genomes), np.array(grasping_score), np.array(grasp_configs), np.array(grasp_modes), np.array(w_t_obj), np.array(w_q_obj)
 
     def filter_archive(self, ordered_archive, single_scores_thresholds: dict, max_size: int = 250):
         """Filter archive entries using all configured score thresholds."""
@@ -206,7 +192,6 @@ class Archive():
                 elem["single_scores"]["obj_motion_score"] >= data["obj_motion_threshold"],
                 elem["single_scores"]["finger_vel_score"] >= data["finger_motion_threshold"],
                 elem["single_scores"]["obj_pose_resilience"] >= data["obj_pose_resilience_threshold"],
-                elem["single_scores"]["evolution_score"] >= data["evolution_threshold"],
             ]
             for elem in ordered_archive
         ], dtype=bool)
@@ -232,7 +217,6 @@ class Archive():
               single_scores: EvaluationScore,
               generation: int,
               pop_size: int,
-              evolution_stage: float,
               qd_params: dict):
 
         # Convert quaternion to Euler angles for behavior descriptor
@@ -279,8 +263,6 @@ class Archive():
         genome_joint_config = genome_joint_config.cpu().numpy()
         single_scores = single_scores.to_numpy()
         
-        w_num_evolutions = qd_params["score_weights"]["w_num_evolutions"]
-        
         name_jsonl = self.archive_path.replace(".archive", "archive.jsonl")
         count = 0
         for i in range(pop_size):
@@ -302,44 +284,13 @@ class Archive():
                 w_q_obj=w_q_obj[i]
             )
             
-            # Check if the key already exists in the archive
-            if key in self.archive_map.keys():
-                                
-                # If the key exists, compare the fitness and update if the new one is better
-                # The new entry benefit from the same evolution score of the entry in the archive
-                existing_fitness = self.archive_map[key]["grasping_score"]
-                new_fitness = grasping_score[i] + w_num_evolutions * self.archive_map[key]["single_scores"]["evolution_score"]
-                
-                # Increase the evolution counter
-                # if it the change btw the entry already in the archive is higher than a threshold increase the counter. 
-                euclidean_distance = np.linalg.norm(new_entry["genome"][0:3] - self.archive_map[key]["genome"][0:3])
-                angular_distance = np.linalg.norm(quat_to_rotvec(quat_multiply(new_entry["genome"][3:7], quat_conj(self.archive_map[key]["genome"][3:7]))))
-                num_evolutions = self.archive_map[key]["n_evolutions"]
-                if euclidean_distance > 2e-3 or angular_distance > 2e-2:
-                    num_evolutions += 1
-                else:
-                    num_evolutions = 0  # a new grasp close to the current one restarts the count
-                evolution_score = self.compute_evolutionary_score(num_evolutions) * evolution_stage + (1-evolution_stage)* self.compute_novelty_score(num_evolutions)
-                
-                if new_fitness > existing_fitness:
-                    # If the new fitness is better, update the entry in the archive
-                    new_entry["grasping_score"] += w_num_evolutions * evolution_score
-                    new_entry["single_scores"]["evolution_score"] = evolution_score
-                    new_entry["n_evolutions"] = num_evolutions
+            # Keep the better of the new grasp and the one already in this cell of the archive
+            if key in self.archive_map:
+                if grasping_score[i] > self.archive_map[key]["grasping_score"]:
                     self.archive_map[key] = new_entry
                     count += 1
-                else:
-                    if self.archive_map[key]["single_scores"]["evolution_score"] != 0: 
-                        # If the new fitness is not better, update the evolution score and grasping score considering a new evolution took place
-                        self.archive_map[key]["grasping_score"] -= w_num_evolutions * self.archive_map[key]["single_scores"]["evolution_score"]
-                        
-                    self.archive_map[key]["grasping_score"] += w_num_evolutions * evolution_score
-                    self.archive_map[key]["single_scores"]["evolution_score"] = evolution_score
-                    self.archive_map[key]["n_evolutions"] = num_evolutions
-                
             else:
-                # If the key does not exist, simply add the new entry
-                self.archive_map[key] = new_entry               
+                self.archive_map[key] = new_entry
                 
         print(f"Genome was substituted in the archive {count} times.")
         

@@ -12,7 +12,8 @@ import numpy as np
 import torch
 import genesis as gs
 import numpy as np
-from qdgrasp2.end_effectors import create_gripper, Gripper
+from qdgrasp2.end_effectors import create_gripper
+from qdgrasp2.gripper import Gripper
 from qdgrasp2.device import genesis_backend
 
 from qdgrasp2.quaternions import quat_to_R_torch, quat_conjugate_torch, quat_rotate_torch
@@ -108,23 +109,20 @@ class Genesis_simulation:
                 material = gs.materials.Rigid(gravity_compensation = 1.0),
             vis_mode = robot_vis_mode
         )
-
-        # self.display_debug_tool.cam = self.scene.add_camera(
-        #     res=(1280, 960), pos=(3.5, 0.0, 2.5), lookat=w_t_obj[:3], fov=30, GUI=False
-        # )
-        # self.display_debug_tool.cam2 = self.scene.add_camera(
-        #     res=(1280, 960), pos=(-3.5, 0.0, 2.5), lookat=w_t_obj[:3], fov=30, GUI=False
-        # )
-        # self.display_debug_tool.cam3 = self.scene.add_camera(
-        #     res=(1280, 960), pos=(-3.5, 0.0, 2.5), lookat=w_t_obj[:3], fov=30, GUI=False
-        # )
-        # self.display_debug_tool.cam4 = self.scene.add_camera(
-        #     res=(1280, 960), pos=(-3.5, 0.0, 2.5), lookat=w_t_obj[:3], fov=30, GUI=False
-        # )
         
         print("##### begin build parallel")
 
-        self.scene.build(n_envs=pop_size, env_spacing=(1.2, 1.2))
+        try:
+            self.scene.build(n_envs=pop_size, env_spacing=(1.2, 1.2))
+        except Exception as e:
+            # Genesis refuses a constraint Jacobian too large for the GPU, or the GPU runs out of memory
+            message = str(e).lower()
+            if "too large" in message or "out of memory" in message:
+                raise RuntimeError(
+                    f"The simulation of {pop_size} parallel environments does not fit in the GPU memory (VRAM). "
+                    f"Reduce the number of environments: --pop_size (main.py, or pop_size in qd_params.yaml) or "
+                    f"--max_envs (replay_simulation.py). Hands with many joints, like the Allegro, need fewer.") from e
+            raise
 
         print("##### end build parallel")
         
@@ -139,10 +137,8 @@ class Genesis_simulation:
         # pdb.set_trace()
         
     def get_end_effector_joints_idx(self) -> List[int]:
-        if self.end_effector_id in ["franka_hand", "wonik_allegro_hand", "UMI"]:
-            return [joint.idx_local for joint in self.robot.joints if joint.name in self.gripper.ee_params["joint_names"]]
-        else:
-            raise NotImplementedError(f"End effector {self.end_effector_id} not implemented for index retrieval.")
+        """Local dof indices of the finger joints, in the order of `joint_names` in end_effector.yaml."""
+        return self.get_idx_fingers_dof(self.end_effector_id, self.gripper.ee_params["joint_names"])
         
     def get_robot_joints_idx(self) -> List[int]:
         if self.robot_id in ["fer"]:
@@ -151,19 +147,18 @@ class Genesis_simulation:
             raise NotImplementedError(f"Robot {self.robot_id} not implemented for index retrieval.")
         
     def get_end_effector_geom_idx(self, filter_geoms: str) -> List[int]:
-        if self.end_effector_id == "franka_hand":
-            if filter_geoms == 'only_tips' or filter_geoms == 'all': # Contact can happen only on the tips for the franka hand
-                return [geom.idx for geom in self.robot.geoms if geom.link.name in self.gripper.ee_params["link_names"] and geom.type.name == "BOX"]
-        if self.end_effector_id == "UMI":
-            if filter_geoms == 'only_tips' or filter_geoms == 'all': # Contact can happen only on the tips for the franka hand
-                return [geom.idx for geom in self.robot.geoms if geom.link.name in self.gripper.ee_params["link_names"]]
-        if self.end_effector_id == "wonik_allegro_hand":
-            if filter_geoms == 'only_tips':
-                return [geom.idx for geom in self.robot.geoms if geom.link.name in self.gripper.ee_params["link_names"] and geom.type.name == "CAPSULE"]
-            elif filter_geoms == 'all':
-                return [geom.idx for geom in self.robot.geoms if geom.link.name in self.gripper.ee_params["link_names"]]
+        """Global indices of the hand's geoms: 'all' = those that may touch the object, 'only_tips' = the fingertips.
+        Which geoms these are is set by the gripper (Gripper.is_contact_geom / is_tip_geom)."""
+        if filter_geoms == 'all':
+            selected = [geom.idx for geom in self.robot.geoms if self.gripper.is_contact_geom(geom)]
+        elif filter_geoms == 'only_tips':
+            selected = [geom.idx for geom in self.robot.geoms if self.gripper.is_tip_geom(geom)]
         else:
-            raise NotImplementedError(f"End effector {self.end_effector_id} not implemented for geometry index retrieval.")
+            raise ValueError(f"filter_geoms must be 'all' or 'only_tips', not {filter_geoms!r}")
+        if not selected:
+            raise ValueError(f"No {filter_geoms} geoms found for {self.end_effector_id}: check link_names in "
+                             f"end_effector.yaml and the gripper's contact_geom_type / tip_geom_type")
+        return selected
     
     def get_robot_config(self):
         return self.robot.get_dofs_position()[:]
@@ -366,20 +361,15 @@ class Genesis_simulation:
             link.set_friction(friction_value)
 
     def get_idx_fingers_dof(self, end_effector_id: str, joint_names: List[str]) -> List[int]:
-        
-        if end_effector_id in ["franka_hand", "wonik_allegro_hand", "UMI"]:
-            joint_idx = []
-            for joint in joint_names:
-                joint_idx += [
-                    self.robot.joints[i].idx_local for i in range(len(self.robot.joints)) if self.robot.joints[i].name == joint
-                ]
+        """Local dof index of each joint in joint_names, in that order. Raises if a name is not in the robot model."""
+        by_name = {joint.name: joint.idx_local for joint in self.robot.joints}
+        missing = [name for name in joint_names if name not in by_name]
+        if missing:
+            raise ValueError(f"Joints {missing} of {end_effector_id} (joint_names, end_effector.yaml) are not in its robot model")
+        return [by_name[name] for name in joint_names]
 
-            return joint_idx
-        else:
-            raise ValueError("End effector not recognized. Please implement the logic for the new end effector.")
-
-    def close_fingers_velocity(self, fingers_close_force, fingers_dofs_idx):
-        self.robot.control_dofs_velocity(fingers_close_force, fingers_dofs_idx)      
+    def close_fingers_velocity(self, fingers_close_velocity, fingers_dofs_idx):
+        self.robot.control_dofs_velocity(fingers_close_velocity, fingers_dofs_idx)      
         
     def close_fingers_force(self, fingers_close_force, fingers_dofs_idx):
         self.robot.control_dofs_force(fingers_close_force, fingers_dofs_idx)            

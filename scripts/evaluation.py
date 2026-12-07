@@ -16,8 +16,9 @@ from population import Population
 import pdb
 from qdgrasp2.quaternions import quat_rotate_torch, quat_mult_torch, quat_conjugate_torch, batch_quat_mult_torch
 from qdgrasp2.torch_utils import count_unique_per_row
+from qdgrasp2.scores import finger_settling_score
 from qdgrasp2.utils import get_end_effector_params, get_number_of_parents, get_simulation_params
-from qdgrasp2.end_effectors import Gripper
+from qdgrasp2.gripper import Gripper
 from qdgrasp2.device import DEVICE
 from dataclasses import dataclass
 from qdgrasp2.quaternions import rotvec_to_quat_torch
@@ -31,7 +32,6 @@ class EvaluationScore():
     obj_motion_score: torch.Tensor
     finger_vel_score: torch.Tensor
     obj_pose_resilience: torch.Tensor
-    evolution_score: torch.Tensor
 
     def __iter__(self):
         for key in self.__dict__.keys():
@@ -115,6 +115,8 @@ class EvaluationSimulation():
             error = error_random
             
         # Correct finger_position for the grasp configs as the IK solver messes them up.
+        # Joints that the grasp mode does not actuate start at 0 (Gripper.zero_unactuated_joints), in the genome too
+        genomes[:, Population.idx_finger_qpos()] = gripper.zero_unactuated_joints(genomes[:, Population.idx_finger_qpos()], grasp_modes)
         grasp_config[:, Population.idx_finger_qpos()] = genomes[:, Population.idx_finger_qpos()]
         
         # compute norm of torch tensor and compare with threshold
@@ -172,8 +174,8 @@ class EvaluationSimulation():
                          pop_size,
                          original_w_t_obj,
                          original_w_q_obj,
-                         mutation_coef_xyz,
-                         mutation_coef_q,
+                         mutation_position_range,
+                         mutation_rotation_range,
                          penetration_threshold,
                          max_candidate_batches: int = 50,
                         ) -> None:
@@ -211,8 +213,8 @@ class EvaluationSimulation():
                 original_w_t_obj=original_w_t_obj,
                 original_w_q_obj=original_w_q_obj,
                 grasp_gen_bb=grasp_gen_bb,
-                mutation_coef_xyz=mutation_coef_xyz,
-                mutation_coef_q=mutation_coef_q
+                mutation_position_range=mutation_position_range,
+                mutation_rotation_range=mutation_rotation_range
             )       
             
             
@@ -300,8 +302,8 @@ class EvaluationSimulation():
         device = DEVICE
         
         # Close the fingers
-        fingers_close_force = gripper.get_random_close_forces(pop_size, grasp_modes, norm = gripper.ee_params["finger_close_force"])
-        self.simulator.close_fingers_velocity(fingers_close_force, fingers_dofs_idx)
+        fingers_close_velocity = gripper.get_random_close_forces(pop_size, grasp_modes, norm = gripper.ee_params["finger_close_velocity"])
+        self.simulator.close_fingers_velocity(fingers_close_velocity, fingers_dofs_idx)
         
         # Prevent the object from moving raising its mass
         original_mass = self.simulator.object.get_mass()
@@ -319,7 +321,7 @@ class EvaluationSimulation():
             # import time; time.sleep(0.02)
             
         # Stop PD control on fingers’ velocities
-        self.simulator.close_fingers_velocity(torch.zeros_like(fingers_close_force), fingers_dofs_idx)
+        self.simulator.close_fingers_velocity(torch.zeros_like(fingers_close_velocity), fingers_dofs_idx)
         
         # Compute the end-effector position in the object frame
         w_t_tool, w_q_tool = self.simulator.get_robot_link_pose(gripper.end_effector_id)
@@ -349,12 +351,8 @@ class EvaluationSimulation():
         # Save the final velocity of the end-effector fingers
         finger_qvel = self.simulator.robot.get_dofs_velocity(fingers_dofs_idx)
         
-        if gripper.end_effector_id == "wonik_allegro_hand":
-            factor = 1.0
-        elif gripper.end_effector_id == "franka_hand" or gripper.end_effector_id == "UMI":
-            factor = 1e-3
-        
-        finger_vel_score = torch.exp(-torch.norm(finger_qvel, dim=1)/factor)  # Higher score for lower velocity
+        # 1 when the actuated fingers have stopped on the object, 0 when they still close at full commanded speed
+        finger_vel_score = finger_settling_score(finger_qvel, fingers_close_velocity)
         
         # Save the final pose of the end-effector fingers
         idx_fingers_dof = self.simulator.get_idx_fingers_dof(gripper.end_effector_id, gripper.ee_params["joint_names"])
@@ -373,9 +371,12 @@ class EvaluationSimulation():
 
     def evaluate_obj_pose_resilience(self, grasp_configs, grasp_modes, pop_size, gripper: Gripper, fingers_dofs_idx: List[int],
                                       w_t_obj, w_q_obj, compliancy, penetration_threshold, force, torque, contacts_idx,
-                                      nb_steps_force, randomize_force_dir, num_obj_pose_randomizations, disable_tqdm=False):
+                                      nb_steps_force, randomize_force_dir, num_obj_pose_randomizations,
+                                      obj_pose_noise_t_std, obj_pose_noise_r_std, disable_tqdm=False):
         """Pose resilience with the push test: for each randomization, add small noise to the object pose, re-grasp, run
-        evaluate_dynamic_grasps with the same force and torque, and average the endurance scores (0..1)."""
+        evaluate_dynamic_grasps with the same force and torque, and average the endurance scores (0..1).
+        The noise is Gaussian: obj_pose_noise_t_std [m] per axis on the position, obj_pose_noise_r_std [rad] per axis
+        on the rotation vector of the orientation change."""
         device = DEVICE
         iter = num_obj_pose_randomizations
         sum_force_endurance = torch.zeros((pop_size,), device=device)
@@ -383,8 +384,8 @@ class EvaluationSimulation():
             # Test switched off: score 0 for every grasp (dividing by iter would give NaN scores)
             return sum_force_endurance
         for i in range(iter):
-            t_noise = torch.normal(mean=0.0, std=0.0025, size=(pop_size, 3)).to(device)
-            q_noise = rotvec_to_quat_torch(torch.normal(mean=0.0, std=0.025, size=(pop_size, 3)).to(device))
+            t_noise = torch.normal(mean=0.0, std=obj_pose_noise_t_std, size=(pop_size, 3)).to(device)
+            q_noise = rotvec_to_quat_torch(torch.normal(mean=0.0, std=obj_pose_noise_r_std, size=(pop_size, 3)).to(device))
             local_w_t_obj_noisy = w_t_obj + t_noise
             local_w_q_obj_noisy = quat_mult_torch(w_q_obj, q_noise)
 
@@ -503,7 +504,6 @@ class EvaluationSimulation():
             obj_motion_score=score_t * score_r,
             finger_vel_score=finger_vel_score,
             obj_pose_resilience=obj_pose_resilience,
-            evolution_score=torch.zeros_like(grasping_score)
         )
         
         return grasping_score, single_scores
@@ -519,11 +519,13 @@ class EvaluationSimulation():
                            perturbation_force,
                            perturbation_torque,
                            num_obj_pose_randomizations: int,
+                           obj_pose_noise_t_std: float,
+                           obj_pose_noise_r_std: float,
                            compliancy: str,
                            score_weights: Dict[str, float],
                            penetration_threshold: float,
                            nb_steps_close: int = 1,
-                           nb_steps_assess: int = 150,
+                           nb_steps_assess: int = None,
                            nb_steps_force: int = 150,
                            debug: bool = False,
                            verbose: bool = False,
@@ -532,6 +534,9 @@ class EvaluationSimulation():
                            ) -> List[Dict[str, Any]]:
         
         
+        if nb_steps_assess is None:
+            nb_steps_assess = gripper.nb_steps_assess
+
         ##### Reset the scene and prepare the robot for static evaluation
         self.prepare_scene(grasp_configs, w_t_obj=w_t_obj, w_q_obj=w_q_obj, compliancy=compliancy, simulation_step=True)
         
@@ -583,6 +588,8 @@ class EvaluationSimulation():
             nb_steps_force=nb_steps_force,
             randomize_force_dir=randomize_force_dir,
             num_obj_pose_randomizations=num_obj_pose_randomizations,
+            obj_pose_noise_t_std=obj_pose_noise_t_std,
+            obj_pose_noise_r_std=obj_pose_noise_r_std,
             disable_tqdm=disable_tqdm,
         )
         

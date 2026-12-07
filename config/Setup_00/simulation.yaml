@@ -10,7 +10,7 @@ offset_around_object: 0.005 # m
 
 object_pose: # obj pose in world frame
   w_t_obj: [0.3, 0.3, 0.4] # m
-  w_q_obj: [1.0, 0.0, 0.0, 0.0] # Quaternion w, x, y, z
+  w_q_obj: [0.0, -0.70710678, 0.0, 0.70710678] # Quaternion w, x, y, z
 
 visualize:
   robot_collision: 'visual' # ['visual', 'collision', 'sdf']

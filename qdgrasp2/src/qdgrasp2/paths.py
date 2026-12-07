@@ -16,7 +16,7 @@ def _require_env(name: str) -> str:
 
 
 # ROOT OF THE REPOSITORY
-ROOT_DIR = _require_env("QD_TRAJ_PATH")
+ROOT_DIR = _require_env("QDGRASP2_PATH")
 
 # CONFIGURATION: config/<SETUP_NAME>/, created from config/Default/ on first use (see config_path)
 SETUP_NAME = _require_env("SETUP_NAME")

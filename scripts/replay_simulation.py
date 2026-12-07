@@ -16,7 +16,8 @@ from population import Population
 from qdgrasp2.quaternions import quat_mult_torch, rotvec_to_quat_torch
 from archive import Archive, BehaviorDescriptor
 from evaluation import EvaluationSimulation
-from qdgrasp2.end_effectors import create_gripper, Gripper
+from qdgrasp2.end_effectors import create_gripper
+from qdgrasp2.gripper import Gripper
 from qdgrasp2.device import DEVICE
 
 from qdgrasp2.paths import LOCAL_DATA_DIR
@@ -27,10 +28,15 @@ class ReplaySimulation():
         self.render_mode = render_mode
         self.qd_params = get_qd_params()
         self.sim_params = get_simulation_params()
-        self.gripper: Gripper = create_gripper(self.qd_params["end_effector_id"])
         
         archive_info, run_name = Archive.get_archive_info(run)
         self.run_name = run_name
+        
+        # The end effector comes from the run info (generation_info.json), never from qd_params.yaml:
+        # the archive's joint configurations only fit the hand the run was generated with.
+        self.end_effector_id = archive_info["end_effector_id"]
+        self.gripper: Gripper = create_gripper(self.end_effector_id)
+        print(f"End effector (from the run info): {self.end_effector_id}")
         
         if obj_name != "":
             self.obj_name = obj_name
@@ -54,7 +60,7 @@ class ReplaySimulation():
         new_pop_size = self.n_best
         
         # Setup Simulation
-        simulator = Genesis_simulation(end_effector_id=self.qd_params["end_effector_id"], robot_id=self.qd_params["robot_id"])
+        simulator = Genesis_simulation(end_effector_id=self.end_effector_id, robot_id=self.qd_params["robot_id"])
         simulator.build_scene(
             pop_size=new_pop_size,
             w_t_obj= self.sim_params["w_t_obj"],
@@ -62,7 +68,7 @@ class ReplaySimulation():
             scale_object=1,
             render_mode=render_mode,
             object_name=self.obj_name,
-            end_effector_id=self.gripper.end_effector_id,
+            end_effector_id=self.end_effector_id,
             obj_vis_mode=self.sim_params["vis_object_collision"],
             robot_vis_mode=self.sim_params["vis_robot_collision"],
             contact_vis=self.sim_params["vis_contacts"]
@@ -83,7 +89,7 @@ class ReplaySimulation():
         device = DEVICE
         
         # Load the archive
-        _, ids, genomes, grasping_score, grasp_configs, grasp_modes, n_evolutions, w_t_obj, w_q_obj = Archive.load_archive(self.run_name)
+        _, ids, genomes, grasping_score, grasp_configs, grasp_modes, w_t_obj, w_q_obj = Archive.load_archive(self.run_name)
         
         if len(ids) == 0:
             raise ValueError(f"No successful grasps found in the archive for run: {self.run_name}")
@@ -94,13 +100,11 @@ class ReplaySimulation():
         genomes = [genomes[i] for i in sorted_indices]
         grasp_configs = [grasp_configs[i] for i in sorted_indices]
         grasp_modes = [grasp_modes[i] for i in sorted_indices]
-        n_evolutions = [n_evolutions[i] for i in sorted_indices]
         w_t_obj = [w_t_obj[i] for i in sorted_indices]
         w_q_obj = [w_q_obj[i] for i in sorted_indices]
         
         genomes = np.array(genomes[:self.n_best])
         grasp_modes = np.array(grasp_modes[:self.n_best])
-        n_evolutions = np.array(n_evolutions[:self.n_best])
         
         grasp_configs = np.array(grasp_configs[:self.n_best])
         w_t_obj = np.array(w_t_obj[:self.n_best])
@@ -112,15 +116,16 @@ class ReplaySimulation():
         w_q_obj = torch.from_numpy(w_q_obj).to(device).float()
         grasp_modes = torch.tensor(grasp_modes).to(device)
 
-        if self.gripper.end_effector_id == "franka_hand":
-            clearance = 0.01
-        else:
-            clearance = 0.0
-        pregrasp_configs = self.gripper.perturbate_grasp_pose(grasp_configs, self.finger_dofs_idx, grasp_modes, clearance=clearance)
+        # Joints that the grasp mode does not actuate start at 0, as during the search
+        grasp_configs[:, self.finger_dofs_idx] = self.gripper.zero_unactuated_joints(grasp_configs[:, self.finger_dofs_idx], grasp_modes)
 
-        return ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions
+        # Open the fingers a little before replaying (Gripper.pregrasp_clearance, 0 for most hands)
+        pregrasp_configs = self.gripper.perturbate_grasp_pose(grasp_configs, self.finger_dofs_idx, grasp_modes,
+                                                              clearance=self.gripper.pregrasp_clearance)
+
+        return ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj
                 
-    def replay_grasp(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, render_mode=False):
+    def replay_grasp(self, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, render_mode=False):
         
         device = DEVICE
         
@@ -144,6 +149,8 @@ class ReplaySimulation():
                 perturbation_force=self.perturbation_force,
                 perturbation_torque=self.perturbation_torque,
                 num_obj_pose_randomizations=self.qd_params["num_obj_pose_randomizations"],
+                obj_pose_noise_t_std=self.qd_params["obj_pose_noise_t_std"],
+                obj_pose_noise_r_std=self.qd_params["obj_pose_noise_r_std"],
                 compliancy="default",
                 score_weights=self.qd_params["score_weights"],
                 penetration_threshold=self.sim_params["penetration_threshold"],
@@ -153,13 +160,6 @@ class ReplaySimulation():
                 # nb_steps_force=50,
             )[5:7]
         )
-        w_num_evolutions = self.qd_params["score_weights"]["w_num_evolutions"]
-        evolution_score = w_num_evolutions * torch.from_numpy(Archive.compute_evolutionary_score(n_evolutions)).to(device).float()
-        grasp_mask = grasping_validity 
-        evolution_score = torch.where(grasp_mask, evolution_score, torch.zeros_like(evolution_score))
-
-        # Update the grasp score with the num_evolutions score
-        grasping_score += evolution_score
         mask = grasping_validity & (grasping_score >= self.qd_params["grasping_threshold"] ).bool()
     
         good_grasps += len(grasping_score[mask])
@@ -197,7 +197,9 @@ class ReplaySimulation():
                     w_q_obj=w_q_obj,
                     perturbation_force=force,
                     perturbation_torque=torque,
-                    num_obj_pose_randomizations=self.qd_params["num_obj_pose_randomizations"],
+                    num_obj_pose_randomizations=0,
+                    obj_pose_noise_t_std=self.qd_params["obj_pose_noise_t_std"],
+                    obj_pose_noise_r_std=self.qd_params["obj_pose_noise_r_std"],
                     compliancy="stiff",
                     score_weights=self.qd_params["score_weights"],
                     penetration_threshold=self.sim_params["penetration_threshold"],
@@ -224,8 +226,8 @@ class ReplaySimulation():
         failure_count = torch.zeros(self.pop_size, dtype=torch.int32).to(device)
         
         for _ in range(n_perturbations):
-            t_noise = torch.normal(mean=0.0, std=0.0025, size=(self.pop_size, 3)).to(device)
-            q_noise = rotvec_to_quat_torch(torch.normal(mean=0.0, std=0.025, size=(self.pop_size, 3)).to(device))
+            t_noise = torch.normal(mean=0.0, std=self.qd_params["obj_pose_noise_t_std"], size=(self.pop_size, 3)).to(device)
+            q_noise = rotvec_to_quat_torch(torch.normal(mean=0.0, std=self.qd_params["obj_pose_noise_r_std"], size=(self.pop_size, 3)).to(device))
             local_w_t_obj_noisy = w_t_obj + t_noise
             local_w_q_obj_noisy = quat_mult_torch(w_q_obj, q_noise)
             
@@ -240,7 +242,7 @@ class ReplaySimulation():
                 original_w_q_obj=w_q_obj,
                 penetration_threshold=self.sim_params["penetration_threshold"], 
                 nb_steps_close=1, 
-                nb_steps_assess=150,
+                nb_steps_assess=self.gripper.nb_steps_assess,
                 disable_tqdm=True,
                 # verbose=True,
                 debug=False
@@ -308,7 +310,8 @@ class ReplaySimulation():
         
         t = torch.tensor(genomes[:, Population.idx_translation()])
         q = torch.tensor(genomes[:, Population.idx_quaternion()])
-        finger_qpos = torch.tensor(genomes[:, Population.idx_finger_qpos()])
+        # Back to the joint_names order of end_effector.yaml, the order of qpos_min / qpos_max below
+        finger_qpos = self.gripper.finger_qpos_from_archive_order(torch.tensor(genomes[:, Population.idx_finger_qpos()]))
 
         trans_limits = [-0.5, 0.5]
         if torch.any(t < trans_limits[0]) or torch.any(t > trans_limits[1]):
@@ -323,10 +326,13 @@ class ReplaySimulation():
         print(f"Pose entropy: H_t={H_t:.4f}, H_r={H_r:.4f}, H_j={H_j:.4f}, Total entropy={total_entropy:.4f}")
         return H_t, H_r, H_j, total_entropy
     
-    def compute_archive_completeness(self, genomes):
-        
+    def compute_archive_completeness(self):
+        """Share of the archive's cells (translation bins x rotation bins x grasp modes) that the run filled.
+        Counts every entry of archive.jsonl, not only the replayed grasps. The bin counts come from the current
+        qd_params.yaml: they must match the ones the run was generated with."""
         max_num_entries = self.qd_params["bin_per_axis_rot"] ** 3 * self.qd_params["bin_per_axis_trans"] ** 3 * self.gripper.number_of_grasp_modes
-        num_entries = genomes.shape[0]
+        with open(os.path.join(LOCAL_DATA_DIR, self.run_name, "archive.jsonl"), "r") as f:
+            num_entries = sum(1 for line in f if line.strip()) - 1  # minus the header line
         completeness = num_entries / max_num_entries
         print(f"Archive completeness: {completeness:.4f} ({num_entries}/{max_num_entries})")
         
@@ -382,7 +388,7 @@ class ReplaySimulation():
         
     def evaluate_archive(self, target_grasp_idx=None):
         device = DEVICE
-        ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions = self.load_archive()      
+        ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj = self.load_archive()      
         
         # Select specific grasps from the archive if target_grasp_idx is provided
         if target_grasp_idx is not None:
@@ -396,15 +402,14 @@ class ReplaySimulation():
             w_q_obj = w_q_obj[target_grasp_idx_torch]
             grasp_modes = grasp_modes[target_grasp_idx]
             ids = np.array(ids)[target_grasp_idx]
-            n_evolutions = np.array(n_evolutions)[target_grasp_idx]
         
         # Start evaluation process
         
-        good_grasps, static_grasp_score, failed_grasps, grasp_validity = self.replay_grasp(grasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, self.render_mode)
+        good_grasps, static_grasp_score, failed_grasps, grasp_validity = self.replay_grasp(grasp_configs, grasp_modes, w_t_obj, w_q_obj, self.render_mode)
         robustness_obj_pose, valid_attempts, total_attempts, failure_count = self.compute_robustness_obj_pose(pregrasp_configs, grasp_modes, w_t_obj, w_q_obj)
         robustness_ext_wrench, dynamic_grasp_score = self.compute_robustness_external_wrenches(pregrasp_configs, grasp_modes, w_t_obj, w_q_obj)
         H_t, H_r, H_j, total_entropy = self.compute_grasp_diversity(genomes)
-        completeness = self.compute_archive_completeness(genomes)
+        completeness = self.compute_archive_completeness()
         self.save_results(robustness_ext_wrench, good_grasps, dynamic_grasp_score, failed_grasps, grasp_validity, robustness_obj_pose, valid_attempts, total_attempts, H_t, H_r, H_j, total_entropy, completeness)
 
         return
@@ -417,8 +422,8 @@ if __name__ == "__main__":
     arg_parser.add_argument("--n_best", type=int, default=-1,
                             help="Number of best grasps to replay, one environment each (at most --max_envs). "
                                  "Default: as many as --max_envs allows.")
-    arg_parser.add_argument("--max_envs", type=int, default=50,
-                            help="Maximum number of parallel environments, i.e. grasps replayed. Default: 50.")
+    arg_parser.add_argument("--max_envs", type=int, default=100,
+                            help="Maximum number of parallel environments, i.e. grasps replayed. Default: 100.")
     arg_parser.add_argument("--render_mode", action="store_true",
                             help="Open the viewer and wait for C before evaluating.")
     args = arg_parser.parse_args()

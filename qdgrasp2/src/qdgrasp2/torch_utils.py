@@ -1,4 +1,4 @@
-"""Row-wise helpers on integer tensors (unique values per row). Quaternion functions live in qdgrasp2.quaternions."""
+"""Row-wise tensor helpers: unique values per row. Quaternion functions live in qdgrasp2.quaternions."""
 import torch
 
 

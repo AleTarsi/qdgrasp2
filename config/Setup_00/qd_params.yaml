@@ -6,8 +6,8 @@ nb_generations: 10
 object_name: "mug"
 
 # Genetic algorithm parameters
-mutation_coef_q: 0.3 # radians
-mutation_coef_xyz: 0.25 # percentage of the object bounding box diagonal
+mutation_rotation_range: 0.3 # rad: about 95% of the rotation steps of a mutation are within this angle
+mutation_position_range: 0.25 # fraction of the object bounding box diagonal: about 95% of the position steps (per axis) are within it
 
 # Behavior descriptor parameters
 bin_per_axis_rot: 8
@@ -15,6 +15,8 @@ bin_per_axis_trans: 8
 
 # Number Obj. Pose Randomizations
 num_obj_pose_randomizations: 1
+obj_pose_noise_t_std: 0.0025 # m, position
+obj_pose_noise_r_std: 0.025 # rad, rotation vector of the orientation change
 
 # Minimum score to be considered a successful grasp
 grasping_threshold: 0.05
@@ -22,12 +24,11 @@ grasping_threshold: 0.05
 # Thresholds for filtering archive entries
 archive_thresholds: 
   min_grasp_score: 0.7
-  force_endurance_threshold: 0.15
-  contact_threshold: 0.2
+  force_endurance_threshold: 0.5
+  contact_threshold: 0.4
   obj_motion_threshold: 0.0
   finger_motion_threshold: 0.0
-  obj_pose_resilience_threshold: 0.0
-  evolution_threshold: 0.0
+  obj_pose_resilience_threshold: 0.2
 
 # Maximum size of the archive
 archive_max_size: 750
@@ -38,9 +39,8 @@ max_candidate_batches: 50
 
 # Grasping evaluation weights
 score_weights:
-  w_force_endure: 0.3
-  w_contact_surf: 0.4
-  w_obj_motion: 0.0
-  w_finger_motion: 0.1
-  w_obj_pose_resilience: 0.2
-  w_num_evolutions: 0.0
+  w_force_endure: 0.5
+  w_contact_surf: 0.3
+  w_obj_motion: 0.05
+  w_finger_motion: 0.05
+  w_obj_pose_resilience: 0.1

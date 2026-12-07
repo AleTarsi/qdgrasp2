@@ -54,24 +54,26 @@ def parse_end_effector_params(end_effector_params):
         "qpos_max": end_effector_params["qpos_max"],
         "tool_t_ee": np.array(end_effector_params["tool_t_ee"]),
         "tool_q_ee": np.array(end_effector_params["tool_q_ee"]),
-        "finger_close_force": end_effector_params["finger_close_force"],
+        "finger_close_velocity": end_effector_params["finger_close_velocity"],
         "finger_endurance_force": end_effector_params["finger_endurance_force"],
         "minimum_finger_opening": end_effector_params.get("minimum_finger_opening", None),
         "maximum_finger_opening": end_effector_params.get("maximum_finger_opening", None)   
     }
     
 def get_end_effector_params(end_effector_id):
+    """Parameters of the setup's end effector, from config/<setup>/end_effector.yaml. The file holds one entry, the hand
+    named by end_effector_id in qd_params.yaml; asking for another hand is an error."""
     path = config_path("end_effector.yaml")
     with open(path, "r") as file:
-        end_effector_params = yaml.safe_load(file)
+        data = yaml.safe_load(file) or {}
+    if len(data) != 1:
+        raise ValueError(f"{path} must specify exactly one end effector, found {list(data)}")
+    if end_effector_id not in data:
+        raise ValueError(f"{path} specifies the end effector '{next(iter(data))}', not '{end_effector_id}': "
+                         f"set end_effector_id in qd_params.yaml to match, or use another setup (SETUP_NAME)")
+    return parse_end_effector_params(data[end_effector_id])
 
-    if end_effector_id not in end_effector_params:
-        raise ValueError(f"End effector ID '{end_effector_id}' not found in the configuration file.")
 
-    data = end_effector_params[end_effector_id]
-    return parse_end_effector_params(data)
-    
-    
 def get_obj_info(label: str) -> dict:
     info_path = os.path.join(OBJ_MODELS_DIR, label, f"{label}_info.yaml")
 
@@ -108,11 +110,13 @@ def get_qd_params(path: str = None) -> dict:
             "pop_size": data["pop_size"],
             "nb_generations": data["nb_generations"],
             "object_name": data["object_name"],
-            "mutation_coef_q": data["mutation_coef_q"],
-            "mutation_coef_xyz": data["mutation_coef_xyz"],
+            "mutation_rotation_range": data["mutation_rotation_range"],
+            "mutation_position_range": data["mutation_position_range"],
             "bin_per_axis_rot": data["bin_per_axis_rot"],
             "bin_per_axis_trans": data["bin_per_axis_trans"],
             "num_obj_pose_randomizations": data["num_obj_pose_randomizations"],
+            "obj_pose_noise_t_std": data["obj_pose_noise_t_std"],
+            "obj_pose_noise_r_std": data["obj_pose_noise_r_std"],
             "grasping_threshold": data["grasping_threshold"],
             "archive_max_size": data["archive_max_size"],
             "max_candidate_batches": data.get("max_candidate_batches", 50),
@@ -122,7 +126,6 @@ def get_qd_params(path: str = None) -> dict:
                 "w_obj_motion": data["score_weights"]["w_obj_motion"],
                 "w_finger_motion": data["score_weights"]["w_finger_motion"],
                 "w_obj_pose_resilience": data["score_weights"]["w_obj_pose_resilience"],
-                "w_num_evolutions": data["score_weights"]["w_num_evolutions"],
             },
             "archive_thresholds": {
                 "min_grasp_score": data["archive_thresholds"]["min_grasp_score"],
@@ -131,7 +134,6 @@ def get_qd_params(path: str = None) -> dict:
                 "obj_motion_threshold": data["archive_thresholds"]["obj_motion_threshold"],
                 "finger_motion_threshold": data["archive_thresholds"]["finger_motion_threshold"],
                 "obj_pose_resilience_threshold": data["archive_thresholds"]["obj_pose_resilience_threshold"],
-                "evolution_threshold": data["archive_thresholds"]["evolution_threshold"],
             }
     }
 

@@ -3,7 +3,8 @@
 MuJoCo MJCF models of the Franka Emika Panda arm, one per end effector.
 The simulation loads `<end_effector_id>/panda.xml` (see `ROBOT_MODELS_DIR` in
 `qdgrasp2/src/qdgrasp2/paths.py` and `scripts/genesis_simulation.py`), so each
-folder name must match an `end_effector_id` from `config/<setup>/end_effector.yaml`.
+folder name is the hand's `end_effector_id`. The hand's parameters (joint names, limits, `tool_t_ee`, ...) are in
+`config/<setup>/end_effector.yaml` of the setups that use it, and must agree with the model.
 
 Every folder holds its own MJCF files and an `assets/` folder with the meshes they
 use (`meshdir="assets"`).
@@ -50,6 +51,8 @@ Some meshes are copied but not referenced by the model in their folder:
 
 ## Adding an end effector
 
-1. Create `<end_effector_id>/` with a `panda.xml` and its `assets/`.
-2. Add the matching entry in `config/<setup>/end_effector.yaml` and a `Gripper`
-   subclass in `qdgrasp2/src/qdgrasp2/end_effectors.py` (`create_gripper`).
+1. Create `<end_effector_id>/` with a `panda.xml` and its `assets/`, and a setup whose `config/<setup>/end_effector.yaml`
+   specifies the hand (see the main README).
+2. Add a `Gripper`
+   subclass (base class in `qdgrasp2/src/qdgrasp2/gripper.py`) in
+   `qdgrasp2/src/qdgrasp2/end_effectors.py` and register it in `GRIPPER_CLASSES`.

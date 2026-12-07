@@ -4,7 +4,7 @@ import pdb
 import torch
 import numpy as np
 from qdgrasp2.quaternions import quat_rotate_torch, quat_mult_torch, rotvec_to_quat_torch, quat_conjugate_torch
-from qdgrasp2.end_effectors import Gripper
+from qdgrasp2.gripper import Gripper
 from qdgrasp2.device import DEVICE
 
 class Population:
@@ -190,7 +190,7 @@ class Population:
         return selected_genomes
 
     @staticmethod
-    def mutate_genomes(selected_parents, parents_w_t_objs, parents_w_q_objs, grasp_gen_bb, mutation_coef_xyz, mutation_coef_q, gripper: Gripper):
+    def mutate_genomes(selected_parents, parents_w_t_objs, parents_w_q_objs, grasp_gen_bb, mutation_position_range, mutation_rotation_range, gripper: Gripper):
 
         device = DEVICE
         
@@ -202,12 +202,12 @@ class Population:
         n_genomes = selected_parents.shape[0]
         
         # Divide by 2 to keep mutation 95% of the time within the specified range
-        half_mutation_coef_xyz = obj_diagonal * mutation_coef_xyz / 2
-        half_mutation_coef_q = mutation_coef_q / 2
+        half_mutation_position_range = obj_diagonal * mutation_position_range / 2
+        half_mutation_rotation_range = mutation_rotation_range / 2
 
         # Mutate translation part with Gaussian noise.
-        # mutation_t = np.random.normal(scale=half_mutation_coef_xyz, size=(n_genomes, 3))
-        mutation_t = torch.normal(mean=0, std=half_mutation_coef_xyz, size=(n_genomes, 3), dtype=torch.float32, device=device)
+        # mutation_t = np.random.normal(scale=half_mutation_position_range, size=(n_genomes, 3))
+        mutation_t = torch.normal(mean=0, std=half_mutation_position_range, size=(n_genomes, 3), dtype=torch.float32, device=device)
         tool_t_ee = torch.tensor(gripper.ee_params["tool_t_ee"], dtype=torch.float32, device=device).repeat(n_genomes, 1)
         tool_q_ee = torch.tensor(gripper.ee_params["tool_q_ee"], dtype=torch.float32, device=device).repeat(n_genomes, 1)
         
@@ -223,7 +223,7 @@ class Population:
         axis /= torch.linalg.norm(axis, dim=1, keepdim=True)  # Normalize to unit vectors
 
         # Using a normal distribution
-        angle = torch.normal(mean=0, std=half_mutation_coef_q, size=(n_genomes,1), dtype=torch.float32, device=device)  # Random angles in radians
+        angle = torch.normal(mean=0, std=half_mutation_rotation_range, size=(n_genomes,1), dtype=torch.float32, device=device)  # Random angles in radians
         delta_q = rotvec_to_quat_torch((angle * axis))  # Shape (N, 4)
         obj_q_tool_mutated = quat_mult_torch(obj_q_tool, delta_q)  # Apply the rotation to the original quaternions
 
@@ -250,8 +250,8 @@ class Population:
         original_w_t_obj,
         original_w_q_obj,
         grasp_gen_bb,
-        mutation_coef_xyz,
-        mutation_coef_q,
+        mutation_position_range,
+        mutation_rotation_range,
     ):
         if selected_parents is None:
             n_random = pop_size
@@ -298,7 +298,7 @@ class Population:
         
         # Mutate selected parents and generate random individuals
         genome_mutated = Population.mutate_genomes(
-            selected_parents, parents_w_t_objs, parents_w_q_objs, grasp_gen_bb, mutation_coef_xyz, mutation_coef_q, gripper
+            selected_parents, parents_w_t_objs, parents_w_q_objs, grasp_gen_bb, mutation_position_range, mutation_rotation_range, gripper
         )
 
         genome_random = Population.generate_random_mutations(target_nb_random, rand_w_t_obj, rand_w_q_obj, grasp_gen_bb, gripper, selected_parents)

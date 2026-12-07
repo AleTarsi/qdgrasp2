@@ -23,10 +23,15 @@ pixi install
 **3. Generate grasps for the example mug with the Franka hand:**
 
 ```bash
-pixi run main --object_name mug --end_effector_id franka_hand
+pixi run main --object_name mug --end_effector_id franka_hand --pop_size 500
 ```
 
 The run writes its archive to `local_data/<date>_Time_<time>_mug/`.
+
+`--pop_size` is the number of grasps simulated in parallel in each generation, one simulation environment each
+(default: `pop_size` in `qd_params.yaml`, 5000). A run tries `pop_size` x `nb_generations` grasps, so a larger
+value fills more of the archive and finds better grasps, but each generation takes longer and needs more GPU
+memory. 500 gives a quick first run; with 10 or less the viewer opens, to watch the grasps being tested.
 
 **4. Replay the 50 best grasps of that run:**
 
@@ -57,15 +62,18 @@ Parameters live in `config/<setup>/`:
 |---|---|
 | `qd_params.yaml` | object, hand, population size, generations, archive bins, score weights, filter thresholds |
 | `simulation.yaml` | time step, penetration threshold, perturbation force, `offset_around_object`, object pose |
-| `end_effector.yaml` | per hand: joints, joint limits, initial finger ranges, `tool_t_ee` |
+| `end_effector.yaml` | the setup's hand: joints, joint limits, initial finger ranges, `tool_t_ee` (see below) |
 | `robot.yaml` | arm parameters |
 
 The setup is `Default` unless you set `SETUP_NAME`. A setup that does not exist yet is created as a copy of
 `config/Default/`:
 
 ```bash
-SETUP_NAME=Setup_01 pixi run main
+SETUP_NAME=Setup_01 pixi run main --pop_size 500
 ```
+
+A setup uses one hand: `end_effector.yaml` holds a single entry, named by `end_effector_id` in `qd_params.yaml`. To
+run another hand, use a setup whose `end_effector.yaml` specifies it (`--end_effector_id` must match the setup's hand).
 
 ### Objects
 
@@ -78,7 +86,7 @@ Objects are read from `$OBJ_DATA_DIR/models/<name>/`. The default is
 To use another dataset:
 
 ```bash
-OBJ_DATA_DIR=/path/to/object_data pixi run main --object_name <name>
+OBJ_DATA_DIR=/path/to/object_data pixi run main --object_name <name> --pop_size 500
 ```
 
 ### Adding an end effector
@@ -87,8 +95,8 @@ An end effector is identified by its `end_effector_id` (for example `franka_hand
 
 **1. Robot model.** Create a new folder `assets/robot_models/<end_effector_id>/` with your robot‘s model.
 
-**2. Parameters.** Add a `<end_effector_id>:` entry to `config/<setup>/end_effector.yaml` (in `config/Default/` so new
-setups get it too):
+**2. Parameters.** Create a setup for the hand (for example by copying `config/Default/`), set `end_effector_id` in
+its `qd_params.yaml`, and replace the entry of its `end_effector.yaml` with a `<end_effector_id>:` entry with these keys:
 
 | key | meaning |
 |---|---|
@@ -98,7 +106,8 @@ setups get it too):
 | `qpos_mirror` | joints with the same letter get the same random value; `""` means independent |
 | `qpos_min`, `qpos_max` | joint limits |
 | `tool_t_ee`, `tool_q_ee` | grasp point offset from the wrist  |
-| `finger_close_force`, `finger_endurance_force` | finger forces when closing and during the force test |
+| `finger_close_velocity` | target finger joint velocity while closing (m/s for slide joints, rad/s for revolute joints) |
+| `finger_endurance_force` | force (N, slide joints) or torque (Nm, revolute joints) of each finger joint holding the object during the push test, not the push itself |
 | `minimum_finger_opening` or `maximum_finger_opening` | optional: grasps outside it are invalid |
 
 The grasp point of a candidate is its wrist position plus `tool_t_ee` rotated by the wrist orientation. It sets
@@ -106,10 +115,8 @@ the candidate's archive cell and the sampling box, so put it where the hand clos
 between the fingertips. For the Allegro hand it is a fixed point in front of the palm, and it does not follow
 the fingers.
 
-**3. Gripper class.** In [end_effectors.py](qdgrasp2/src/qdgrasp2/end_effectors.py), subclass `Gripper` and
-register it in `create_gripper`. It defines the grasp modes (`number_of_grasp_modes`,
-`get_random_grasp_modes`, `mode2nfingers`), the closing forces per mode (`get_random_close_forces`) and the
-pre-grasp opening (`perturbate_grasp_pose`). For a parallel gripper, copy `FrankaHand`.
+**3. Gripper class.** In [end_effectors.py](qdgrasp2/src/qdgrasp2/end_effectors.py), subclass `Gripper`
+(the abstract base class, in [gripper.py](qdgrasp2/src/qdgrasp2/gripper.py)) and register it in `GRIPPER_CLASSES`.
 
 
 ## Acknowledgement

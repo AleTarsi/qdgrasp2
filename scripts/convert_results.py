@@ -8,6 +8,7 @@ from archive import Archive
 import pdb
 
 from qdgrasp2.paths import LOCAL_DATA_DIR
+from qdgrasp2.end_effectors import get_gripper_class
 
 def save_archive_data(
     jsonl_path: str,
@@ -23,10 +24,11 @@ def save_archive_data(
     def record_to_grasp_pose(genome : List[float], fitness: float, grasp_mode: int) -> List[float]:
 
         g = genome
+        # Finger joints in the archive order (Allegro: thumb first, see Gripper.finger_qpos_to_archive_order),
+        # which is the order the tools reading this export expect: do not convert back to joint_names order here.
         q_fingers = g[7:].tolist()
         # pdb.set_trace()
-        if end_effector_id == "franka_hand":
-            q_fingers = [g[7]]  # For franka_hand, only one joint angle for the gripper
+        q_fingers = get_gripper_class(end_effector_id).export_finger_qpos(q_fingers)  # e.g. Franka: one opening value
 
         # genome: [t_x, t_y, t_z, q_w, q_x, q_y, q_z, ...]
         return [g[0], g[1], g[2], g[4], g[5], g[6], g[3], fitness, 0.0, int(grasp_mode)] + q_fingers  # Add the rest of the genome (finger joint angles)
@@ -39,7 +41,7 @@ def save_archive_data(
         "robot": f"{end_effector_id}",
         "object": f"{label}",
         "metadata": {
-            "run_folder": "qdtraj",
+            "run_folder": "qdgrasp2",
         },
         "object_state": {
             "pose_xyz": [0.0, 0.0, 0.0],
