@@ -92,7 +92,7 @@ class QDTrajectory():
         for generation in tqdm(range(nb_generations), desc="total_generations"):
             
             # At early evolution stages keep exploring regions that were less explored. At later stages, focus on improving the best solutions.
-            evolution_stage = 0 if generation/nb_generations < 0.8 else 1
+            evolution_stage = 0 if generation/nb_generations < 0.2 else 1
             
             rand_w_t_obj, rand_w_q_obj = self.qd_evaluation.randomize_obj_pose(pop_size=pop_size, original_w_t_obj=original_w_t_obj, original_w_q_obj=original_w_q_obj)
             

@@ -22,8 +22,9 @@ from qdgrasp2.device import DEVICE
 from qdgrasp2.paths import LOCAL_DATA_DIR
 
 class ReplaySimulation():
-    def __init__(self, obj_name: str, n_best: int, pop_size: int, render_mode: bool, run: str = ""):
+    def __init__(self, obj_name: str, n_best: int, render_mode: bool, run: str = "", max_envs: int = 50):
         
+        self.render_mode = render_mode
         self.qd_params = get_qd_params()
         self.sim_params = get_simulation_params()
         self.gripper: Gripper = create_gripper(self.qd_params["end_effector_id"])
@@ -42,15 +43,15 @@ class ReplaySimulation():
         if archive_info["nbr_succes_in_archive"] == 0:
             raise ValueError(f"No successful grasps found in the archive for run: {self.run_name}")
         
-        # Check if n_best and pop_size are valid
+        # Number of best grasps to replay: one environment per grasp, at most max_envs
+        n_success = archive_info["nbr_succes_in_archive"]
         if n_best <= 0:
-            n_best = archive_info["nbr_succes_in_archive"]
-        if pop_size <= 0:
-            pop_size = archive_info["pop_size"]
-            
-        # Set the number of best grasps to evaluate
-        self.n_best = min(n_best, archive_info["nbr_succes_in_archive"])
-        new_pop_size = min(pop_size, archive_info["nbr_succes_in_archive"])
+            n_best = n_success
+        self.n_best = min(n_best, n_success, max_envs)
+        if self.n_best < n_best:
+            print(f"Replaying {self.n_best} grasps (requested {n_best}; {n_success} in the filtered archive, "
+                  f"at most {max_envs} environments)")
+        new_pop_size = self.n_best
         
         # Setup Simulation
         simulator = Genesis_simulation(end_effector_id=self.qd_params["end_effector_id"], robot_id=self.qd_params["robot_id"])
@@ -128,7 +129,8 @@ class ReplaySimulation():
     
         self.evaluator.prepare_scene(pregrasp_configs, w_t_obj=w_t_obj, w_q_obj=w_q_obj, compliancy="stiff", simulation_step=True)
         if render_mode:
-            pdb.set_trace()
+            while input("Press C then Enter to continue the grasp evaluation: ").strip().lower() != "c":
+                pass
         
         grasping_score, grasping_validity = (
             self.evaluator.evaluation_process(
@@ -398,7 +400,7 @@ class ReplaySimulation():
         
         # Start evaluation process
         
-        good_grasps, static_grasp_score, failed_grasps, grasp_validity = self.replay_grasp(grasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, render_mode)
+        good_grasps, static_grasp_score, failed_grasps, grasp_validity = self.replay_grasp(grasp_configs, grasp_modes, w_t_obj, w_q_obj, n_evolutions, self.render_mode)
         robustness_obj_pose, valid_attempts, total_attempts, failure_count = self.compute_robustness_obj_pose(pregrasp_configs, grasp_modes, w_t_obj, w_q_obj)
         robustness_ext_wrench, dynamic_grasp_score = self.compute_robustness_external_wrenches(pregrasp_configs, grasp_modes, w_t_obj, w_q_obj)
         H_t, H_r, H_j, total_entropy = self.compute_grasp_diversity(genomes)
@@ -412,8 +414,13 @@ if __name__ == "__main__":
     arg_parser = ArgumentParser()
     arg_parser.add_argument("--run", type=str, default="", help="Run folder name or path in local_data/. Default: the latest run.")
     arg_parser.add_argument("--obj_name", type=str, default="", help="Object to replay the grasps on. Default: the run's own object.")
-    arg_parser.add_argument("--n_best", type=int, default=-1, help="Number of best grasps to evaluate.")
-    arg_parser.add_argument("--pop_size", type=int, default=-1, help="Population size for the optimization.")
+    arg_parser.add_argument("--n_best", type=int, default=-1,
+                            help="Number of best grasps to replay, one environment each (at most --max_envs). "
+                                 "Default: as many as --max_envs allows.")
+    arg_parser.add_argument("--max_envs", type=int, default=50,
+                            help="Maximum number of parallel environments, i.e. grasps replayed. Default: 50.")
+    arg_parser.add_argument("--render_mode", action="store_true",
+                            help="Open the viewer and wait for C before evaluating.")
     args = arg_parser.parse_args()
     
     target_grasp_idx = None
@@ -423,23 +430,14 @@ if __name__ == "__main__":
     
     # ##################################################
     # target_grasp_idx = [196]
-    # args.pop_size = 1
-    # args.render_mode = True
     # ##################################################
-    
-    if args.pop_size <= 10 and args.n_best > 0: 
-        render_mode = True
-    else:
-        render_mode = False
-    
-    render_mode = True
     
     rs = ReplaySimulation(
         obj_name=args.obj_name,
         n_best=args.n_best,
-        pop_size=args.pop_size,
-        render_mode=render_mode,
-        run=args.run
+        render_mode=args.render_mode,
+        run=args.run,
+        max_envs=args.max_envs,
     )
     
     rs.evaluate_archive(target_grasp_idx=target_grasp_idx)
