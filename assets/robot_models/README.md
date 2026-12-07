@@ -17,8 +17,16 @@ The models and meshes come from [MuJoCo Menagerie](https://github.com/google-dee
 - `wonik_allegro/`: the Wonik Allegro Hand (`left_hand.xml`, `right_hand.xml`)
   and its meshes.
 
-Menagerie distributes these models under their own licenses (see the `LICENSE`
-file in each Menagerie model folder); keep them with any copy of these files.
+Menagerie distributes these models under their own licenses, copied here from the
+Menagerie model folders. Keep them with any copy of these files:
+
+| Folder | License file | License |
+| --- | --- | --- |
+| `franka_hand/`, `UMI/` | `LICENSE` | Apache-2.0 (Menagerie `franka_emika_panda/LICENSE`) |
+| `wonik_allegro_hand/` | `LICENSE_franka_emika_panda` | Apache-2.0, for the Panda arm |
+| | `LICENSE_wonik_allegro` | BSD-2-Clause, Copyright (c) 2016 SimLab, for the Allegro hand (Menagerie `wonik_allegro/LICENSE`) |
+
+The `UMI/` and `wonik_allegro_hand/` models are modified from the originals, as described below.
 
 ## Folders
 

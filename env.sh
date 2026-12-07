@@ -8,8 +8,8 @@
 export QD_TRAJ_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Configuration setup to load from config/<SETUP_NAME>/ (copied from config/Default if missing).
-# Choose it with QD_SETUP (e.g. `QD_SETUP=Setup_01 pixi run ...`); a SETUP_NAME already in your shell is ignored.
-export SETUP_NAME="${QD_SETUP:-Default}"
+# Choose it with SETUP_NAME (e.g. `SETUP_NAME=Setup_01 pixi run ...`); a SETUP_NAME already in your shell is ignored.
+export SETUP_NAME="${SETUP_NAME:-Default}"
 
 # Object data folder: models/<name>/<name>.urdf, <name>_info.yaml, ....
 # Defaults to this repo's assets/object_data. To use another one, set OBJ_DATA_DIR before running,

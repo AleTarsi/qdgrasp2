@@ -1,76 +1,41 @@
 # qdgrasp2: quality-diversity grasp generation in Genesis
 
-qdgrasp2 searches for many different, robust grasps of an object in the
-[Genesis](https://github.com/Genesis-Embodied-AI/Genesis) simulator. A MAP-Elites style
-quality-diversity search keeps the best grasp found in each region of grasp space. It saves them as an
-archive that you can replay, filter and export.
+Generates grasp poses using quality-diversity (QD) algorithms in Genesis World.
 
-![Teaser: archive grasps on a mug (Franka hand) and on earmuffs (Allegro hand)](docs/teaser.png)
-*Every dot is an archive candidate's grasp point, coloured by grasping score. The red glyphs are a spread of
-the best grasps: two-finger forks for the Franka hand, approach direction for the Allegro hand.*
 
-## Acknowledgement
+## Quick start
 
-This project builds on **QDTraj** by Mathilde Kappel (ISIR, Sorbonne Université): its quality-diversity
-exploration in Genesis and its archive format.
-- Code: [gitlab.isir.upmc.fr/kappel/genesis_compliant_manipulation](https://gitlab.isir.upmc.fr/kappel/genesis_compliant_manipulation)
-- Trajectory dataset: [huggingface.co/datasets/mathildekappel/trajectory_primitive](https://huggingface.co/datasets/mathildekappel/trajectory_primitive)
+You need Linux x86-64, an NVIDIA GPU, [pixi](https://pixi.sh) and `git`.
 
-## How it works
-
-Each generation evaluates `pop_size` grasp candidates in parallel:
-- **Half are mutations** of grasps already in the archive, with small changes to position, orientation
-  and finger joints.
-- **Half are random**, sampled in a box around the object: the mesh's bounding box grown by
-  `offset_around_object`. The 3×3×3 regions of that box that hold few archive grasps are sampled more often.
-
-A candidate is kept only if inverse kinematics succeeds, its grasp point falls inside the box and it does
-not penetrate the object. Its grasping score combines four tests (weights in `qd_params.yaml`):
-force endurance under an external push, contact surface, finger motion, and resilience to object pose
-changes.
-
-The archive has one cell per combination of grasp point position (8 bins per axis), wrist orientation
-(8 bins per axis) and grasp mode. Candidates scoring below `grasping_threshold` are dropped. Otherwise a
-candidate fills an empty cell, or replaces the cell's grasp if it scores higher.
-
-Supported hands: `franka_hand`, `wonik_allegro_hand` and `UMI`, on the Franka arm (`robot_id: fer`).
-
-## Installation
-
-You need Linux with an NVIDIA GPU and [pixi](https://pixi.sh).
+**1. Clone the repository:**
 
 ```bash
-git clone <this repo> qdgrasp2
+git clone https://github.com/AleTarsi/qdgrasp2
 cd qdgrasp2
+```
+
+**2. Install the environment:**
+
+```bash
 pixi install
 ```
 
-pixi installs Python 3.10, CUDA, PyTorch and Genesis, and installs the `qdgrasp2` package in editable
-mode. Every `pixi run` sources [env.sh](env.sh), which sets the paths the code reads.
-
-## Usage
+**3. Generate grasps for the example mug with the Franka hand:**
 
 ```bash
-# Generate an archive (values not given come from config/<setup>/qd_params.yaml)
 pixi run main --object_name mug --end_effector_id franka_hand
-
-# Re-evaluate a run's best grasps (default: the latest run)
-pixi run replay --run <folder in local_data/> --n_best 50
-
-# Export a run's filtered archive to local_data/<run>/<object>.json
-pixi run convert --run <folder in local_data/>
-
-# Unit tests
-pixi run test
 ```
 
-`pixi run main ... --export` runs the export at the end of the search. To generate and export several objects
-one after another, stopping at the first failure:
+The run writes its archive to `local_data/<date>_Time_<time>_mug/`.
+
+**4. Replay the 50 best grasps of that run:**
 
 ```bash
-scripts/run.sh mug earmuffs
-END_EFFECTOR=wonik_allegro_hand scripts/run.sh earmuffs
+pixi run replay --render_mode
 ```
+
+`replay` picks the latest run in `local_data/` unless you pass `--run <folder>`. It replays the
+grasps, one environment each (max envs set to 50 by default). `--render_mode` opens the viewer and allows to inspect the grasps.
 
 ### Output
 
@@ -83,14 +48,6 @@ Each run writes a folder `local_data/<date>_Time_<time>_<object>/` containing:
 | `generation_info.json` | object, hand, generations, population size, run time |
 | `<object>.json` | export of the filtered archive (after `convert` or `--export`) |
 
-### Inspecting a run
-
-```bash
-pixi run python qdgrasp2/debug/visualize_archive.py --run <folder in local_data/> [--filtered]
-```
-
-This opens a window with the object, the grasp box and its 3×3×3 regions, and every archive candidate's
-grasp point coloured by score.
 
 ## Configuration
 
@@ -103,11 +60,11 @@ Parameters live in `config/<setup>/`:
 | `end_effector.yaml` | per hand: joints, joint limits, initial finger ranges, `tool_t_ee` |
 | `robot.yaml` | arm parameters |
 
-The setup is `Default` unless you set `QD_SETUP`. A setup that does not exist yet is created as a copy of
+The setup is `Default` unless you set `SETUP_NAME`. A setup that does not exist yet is created as a copy of
 `config/Default/`:
 
 ```bash
-QD_SETUP=Setup_01 pixi run main
+SETUP_NAME=Setup_01 pixi run main
 ```
 
 ### Objects
@@ -124,31 +81,45 @@ To use another dataset:
 OBJ_DATA_DIR=/path/to/object_data pixi run main --object_name <name>
 ```
 
-### Grasp point
+### Adding an end effector
 
-The grasp point of a candidate is its wrist position plus `tool_t_ee` rotated by the wrist orientation
-(`end_effector.yaml`). It sets the candidate's archive cell and the sampling box. For the Franka hand it lies
-between the fingertips. For the Allegro hand it is a fixed point in front of the palm, and it does not
-follow the fingers.
+An end effector is identified by its `end_effector_id` (for example `franka_hand`). How to add `<end_effector_id>`:
 
-## Repository layout
+**1. Robot model.** Create a new folder `assets/robot_models/<end_effector_id>/` with your robot‘s model.
 
-```
-scripts/              main.py (search), population.py, archive.py, evaluation.py,
-                      genesis_simulation.py, replay_simulation.py, convert_results.py
-qdgrasp2/src/qdgrasp2 the package: paths, configuration loading, grippers, quaternions
-qdgrasp2/tests        unit tests (pytest)
-qdgrasp2/debug        visualize_archive.py
-config/               parameter setups (Default, Setup_00, ...)
-assets/               robot models and object data
-docs/                 teaser.png and make_teaser.py
-local_data/           runs (git-ignored)
-```
+**2. Parameters.** Add a `<end_effector_id>:` entry to `config/<setup>/end_effector.yaml` (in `config/Default/` so new
+setups get it too):
 
-## Teaser
+| key | meaning |
+|---|---|
+| `ndof`, `joint_names` | finger joints, in the MJCF's names |
+| `link_names` | finger links whose geoms count as contacts |
+| `qpos_init_min`, `qpos_init_max` | range of the random initial finger joints |
+| `qpos_mirror` | joints with the same letter get the same random value; `""` means independent |
+| `qpos_min`, `qpos_max` | joint limits |
+| `tool_t_ee`, `tool_q_ee` | grasp point offset from the wrist  |
+| `finger_close_force`, `finger_endurance_force` | finger forces when closing and during the force test |
+| `minimum_finger_opening` or `maximum_finger_opening` | optional: grasps outside it are invalid |
 
-[docs/teaser.png](docs/teaser.png) is rendered offscreen from two runs' archives:
+The grasp point of a candidate is its wrist position plus `tool_t_ee` rotated by the wrist orientation. It sets
+the candidate's archive cell and the sampling box, so put it where the hand closes. For the Franka hand it lies
+between the fingertips. For the Allegro hand it is a fixed point in front of the palm, and it does not follow
+the fingers.
 
-```bash
-pixi run python docs/make_teaser.py --runs <mug run> <earmuffs run>
-```
+**3. Gripper class.** In [end_effectors.py](qdgrasp2/src/qdgrasp2/end_effectors.py), subclass `Gripper` and
+register it in `create_gripper`. It defines the grasp modes (`number_of_grasp_modes`,
+`get_random_grasp_modes`, `mode2nfingers`), the closing forces per mode (`get_random_close_forces`) and the
+pre-grasp opening (`get_pregrasp_pose`). For a parallel gripper, copy `FrankaHand`.
+
+
+## Acknowledgement
+
+This project builds on top of:
+
+- J. Huber, F. Hélénon, M. Kappel, E. Chelly, M. Khoramshahi, F. B. Amar, and S. Doncieux, "Speeding up
+  6-DoF grasp sampling with quality-diversity," 2024. [arXiv:2403.06173](https://arxiv.org/abs/2403.06173)
+- M. Kappel, M. Khoramshahi, L. Annabi, F. B. Amar, and S. Doncieux, "QDTraj: Exploration of diverse
+  trajectory primitives for articulated objects robotic manipulation," 2026.
+  [arXiv:2604.22551](https://arxiv.org/abs/2604.22551)
+  ([code](https://gitlab.isir.upmc.fr/kappel/genesis_compliant_manipulation),
+  [trajectory dataset](https://huggingface.co/datasets/mathildekappel/trajectory_primitive))
