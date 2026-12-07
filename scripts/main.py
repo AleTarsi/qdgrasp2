@@ -14,6 +14,7 @@ from evaluation import EvaluationSimulation
 from genesis_simulation import Genesis_simulation
 
 import torch
+from qdgrasp2.device import DEVICE
 from qdgrasp2.end_effectors import create_gripper, Gripper
 
 
@@ -80,7 +81,11 @@ class QDTrajectory():
         mesh_min, mesh_max = get_obj_bounds(self.object_name)
         grasp_gen_min_corner = mesh_min - np.array([sim_params["offset_around_object"]]*3)
         grasp_gen_max_corner = mesh_max + np.array([sim_params["offset_around_object"]]*3)
-        grasp_gen_bb = torch.tensor([grasp_gen_min_corner, grasp_gen_max_corner], dtype=torch.float32).repeat(pop_size, 1, 1)
+        grasp_gen_bb = torch.tensor(
+            np.stack([grasp_gen_min_corner, grasp_gen_max_corner]),
+            dtype=torch.float32,
+            device=DEVICE,
+        ).repeat(pop_size, 1, 1)
         
         fingers_dofs_idx = self.qd_evaluation.simulator.get_end_effector_joints_idx()
         

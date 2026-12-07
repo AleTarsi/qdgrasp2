@@ -129,14 +129,13 @@ class EvaluationSimulation():
         # Reset obj pose and set robot dof and finger dof
         self.prepare_scene(grasp_configs=grasp_config, w_t_obj=w_t_obj, w_q_obj=w_q_obj, simulation_step=True)
         
-        tool_t_ee_torch = torch.tensor(gripper.ee_params["tool_t_ee"], dtype=torch.float32).repeat(grasp_config.shape[0], 1)
-        
         w_t_tool, w_q_tool = self.simulator.get_robot_link_pose(self.simulator.end_effector_id)
         
         # Calculate the end-effector position in the object frame. 
         obj_t_tool = quat_rotate_torch(quat_conjugate_torch(w_q_obj), w_t_tool - w_t_obj)
         obj_q_tool = quat_mult_torch(quat_conjugate_torch(w_q_obj), w_q_tool)
         
+        tool_t_ee_torch = obj_q_tool.new_tensor(gripper.ee_params["tool_t_ee"]).expand(grasp_config.shape[0], -1)
         obj_t_ee = obj_t_tool + quat_rotate_torch(obj_q_tool, tool_t_ee_torch)
         
         mask_inside_bb = (torch.all(obj_t_ee >= grasp_gen_bb[:, 0, :], dim=1) & torch.all(obj_t_ee <= grasp_gen_bb[:, 1, :], dim=1))
@@ -184,11 +183,11 @@ class EvaluationSimulation():
         
         n_parents = get_number_of_parents(selected_parents)
         
-        genomes = torch.tensor([]) 
-        grasp_configs = torch.tensor([]) 
-        grasp_modes = torch.tensor([])
-        w_t_obj = torch.tensor([])
-        w_q_obj = torch.tensor([])
+        genomes = grasp_gen_bb.new_empty(0)
+        grasp_configs = grasp_gen_bb.new_empty(0)
+        grasp_modes = grasp_gen_bb.new_empty(0)
+        w_t_obj = grasp_gen_bb.new_empty(0)
+        w_q_obj = grasp_gen_bb.new_empty(0)
         
         totals = {"candidates": 0, "ik": 0, "outside_box": 0, "penetration": 0}
         n_batches = 0

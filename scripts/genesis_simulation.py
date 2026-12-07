@@ -13,7 +13,7 @@ import torch
 import genesis as gs
 import numpy as np
 from qdgrasp2.end_effectors import create_gripper, Gripper
-from qdgrasp2.device import genesis_backend
+from qdgrasp2.device import DEVICE, genesis_backend
 
 from qdgrasp2.quaternions import quat_to_R_torch, quat_conjugate_torch, quat_rotate_torch
 from qdgrasp2.torch_utils import set_of_unique_per_row, count_unique_per_row
@@ -129,9 +129,9 @@ class Genesis_simulation:
         print("##### end build parallel")
         
         self.end_effector = self.robot.get_link(end_effector_id)
-        self.ee_geom_idx = torch.tensor(self.get_end_effector_geom_idx(filter_geoms='all'))
-        self.ee_tips_geom_idx = torch.tensor(self.get_end_effector_geom_idx(filter_geoms='only_tips'))
-        self.util_geoms_link_required = torch.tensor([self.object.geoms[i].idx for i in range(len(self.object.geoms))]) # object links for collision detection     
+        self.ee_geom_idx = torch.tensor(self.get_end_effector_geom_idx(filter_geoms='all'), device=DEVICE)
+        self.ee_tips_geom_idx = torch.tensor(self.get_end_effector_geom_idx(filter_geoms='only_tips'), device=DEVICE)
+        self.util_geoms_link_required = torch.tensor([geom.idx for geom in self.object.geoms], device=DEVICE)
         
         # Moving link of the object (child of its floating joint) and its mass, read before any temporary set_mass
         self.object_link = self.object.get_joint("obj_joint").link
@@ -305,9 +305,9 @@ class Genesis_simulation:
         # Check that the fingers are not completely closed or completely open
         finger_qpos = self.robot.get_qpos(fingers_dofs_idx)
         if gripper.ee_params['minimum_finger_opening'] != None:
-            finger_pose_mask = finger_qpos > torch.tensor(gripper.ee_params['minimum_finger_opening'])
+            finger_pose_mask = finger_qpos > finger_qpos.new_tensor(gripper.ee_params['minimum_finger_opening'])
         elif gripper.ee_params['maximum_finger_opening'] != None:
-            finger_pose_mask = finger_qpos <= torch.tensor(gripper.ee_params['maximum_finger_opening'])
+            finger_pose_mask = finger_qpos <= finger_qpos.new_tensor(gripper.ee_params['maximum_finger_opening'])
         else:
             finger_pose_mask = torch.ones_like(finger_qpos, dtype=torch.bool)    
         
