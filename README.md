@@ -37,7 +37,7 @@ Supported hands: `franka_hand`, `wonik_allegro_hand` and `UMI`, on the Franka ar
 
 ## Installation
 
-You need Linux with an NVIDIA GPU and [pixi](https://pixi.sh).
+You need 64-bit Linux or Windows with an NVIDIA GPU and [pixi](https://pixi.sh).
 
 ```bash
 git clone <this repo> qdgrasp2
@@ -45,8 +45,10 @@ cd qdgrasp2
 pixi install
 ```
 
-pixi installs Python 3.10, CUDA, PyTorch and Genesis, and installs the `qdgrasp2` package in editable
-mode. Every `pixi run` sources [env.sh](env.sh), which sets the paths the code reads.
+Pixi installs Python 3.10, CUDA-enabled PyTorch, Genesis and an editable copy of `qdgrasp2`.
+On Linux it also installs the CUDA toolkit. On Windows, PyTorch supplies its own CUDA runtime
+and uses the system NVIDIA driver. Every `pixi run` sets the paths the code reads using
+[env.sh](env.sh) on Linux or [env.bat](env.bat) on Windows.
 
 ## Usage
 
