@@ -22,6 +22,11 @@ test = { cmd = "pytest qdgrasp2/tests", description = "Run the unit tests" }
 python = "==3.10"
 cuda = ">=13.0.3,<14"
 cuda-toolkit = ">=13.0.3,<14"
+# OpenGL loader (libglvnd) from the env, in one version. cuda-toolkit (nsight-compute) already brings part of it
+# (libGLdispatch); without these, the rest comes from the system, possibly older (Ubuntu 22.04: 1.4.0), and the
+# mix can crash the viewer (segmentation fault). The GPU driver (libGLX_mesa / libGLX_nvidia) still comes from the system.
+libgl = ">=1.7.0,<2"
+libopengl-devel = ">=1.7.0,<2"
 
 [pypi-dependencies]
 numpy = "==1.26.4"
