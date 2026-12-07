@@ -60,26 +60,9 @@ class Archive():
         orderer_archive_only_True = self.order_by_fitness()
         success_parents = orderer_archive_only_True[:size_selection]
         
-        selected_genomes: list[np.ndarray] = []
-        selected_configs: list = []
-        
-        def extract_genomes_and_configs(individuals):
-            genomes = [ind["genome"] for ind in individuals]
-            configs = [ind["genome_joint_config"] for ind in individuals]
-            grasp_modes = [ind["behavior_descriptor"][BehaviorDescriptor.get_graspmode()] for ind in individuals]
-            w_t_objs = [ind["w_t_obj"] for ind in individuals]
-            w_q_objs = [ind["w_q_obj"] for ind in individuals]
-            return genomes, configs, grasp_modes, w_t_objs, w_q_objs
-        
-        # If there are no successful individuals, return Nones
-        if len(success_parents) == 0:
-            selected_genomes = None
-            selected_configs = None
-            selected_grasp_modes = None
-            selected_w_t_objs = None
-            selected_w_q_objs = None
-            return selected_genomes, selected_configs, selected_grasp_modes, selected_w_t_objs, selected_w_q_objs
-        
+        if not success_parents:
+            return None, None, None, None
+
         weights = [ind["grasping_score"] for ind in success_parents]
         if sum(weights) == 0:
             weights = [1] * len(success_parents)  # Assign equal weights if all fitness values are zero
@@ -93,14 +76,12 @@ class Archive():
                 + random.choices(success_parents, weights=weights, k=size_selection - len(success_parents))
             )
         
-        genomes_success, configs_success, grasp_modes, w_t_objs, w_q_objs = extract_genomes_and_configs(selected_success)
-        selected_genomes = genomes_success
-        selected_configs = configs_success
-        selected_grasp_modes = grasp_modes
-        selected_w_t_objs = w_t_objs
-        selected_w_q_objs = w_q_objs
-
-        return selected_genomes, selected_configs, selected_grasp_modes, selected_w_t_objs, selected_w_q_objs
+        return (
+            [ind["genome"] for ind in selected_success],
+            [ind["behavior_descriptor"][BehaviorDescriptor.get_graspmode()] for ind in selected_success],
+            [ind["w_t_obj"] for ind in selected_success],
+            [ind["w_q_obj"] for ind in selected_success],
+        )
 
     def create_archive_entry(self, id, genome, grasping_score, behavior_descriptor, genome_joint_config, single_scores, w_t_obj, w_q_obj):
         return {
@@ -160,11 +141,12 @@ class Archive():
                 f.write(json.dumps(entry, default=self.convert) + "\n")
     
     @staticmethod
-    def load_archive(run_name: str = ""):
+    def load_archive(run_name: str = "", *, filtered: bool = True):
         # Read the json archive of the given run, or of the latest one
         run_name = Archive.resolve_run_name(run_name)
         print(f"Selected the run: {run_name}")
-        archive_path = os.path.join(LOCAL_DATA_DIR, run_name, f"archive_filtered.jsonl")
+        filename = "archive_filtered.jsonl" if filtered else "archive.jsonl"
+        archive_path = os.path.join(LOCAL_DATA_DIR, run_name, filename)
         
         print(f"Loading archive from: {archive_path}")
         ids = []
@@ -377,7 +359,9 @@ class Archive():
              w_t_obj,
              w_q_obj,
              baseline_grasp,
-             end_effector_id):
+             end_effector_id,
+             robot_id,
+             floating_gripper):
             
         file_name = self.archive_path.replace(".archive", "generation_info.json")
         total_time = time.strftime("%H:%M:%S", time.gmtime( time.time() - start_time))
@@ -385,6 +369,8 @@ class Archive():
         data = {
             "object_name": object_name,
             "end_effector_id": end_effector_id,
+            "robot_id": robot_id,
+            "floating_gripper": floating_gripper,
             "generation": generation + 1,
             "pop_size": pop_size,
             "nbr_succes_in_archive": len(ordered_archive),

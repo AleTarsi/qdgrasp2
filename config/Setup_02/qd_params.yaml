@@ -32,8 +32,8 @@ archive_thresholds:
 # Maximum size of the archive
 archive_max_size: 3000
 
-# Candidate generation: batches of pop_size candidates are drawn until pop_size pass IK, the box and penetration checks.
-# The run stops with an error after this many batches (the mug needs about 6).
+# Candidate generation: batches of pop_size candidates are drawn until pop_size pass the box and penetration checks.
+# The run stops with an error after this many batches.
 max_candidate_batches: 50
 
 # Grasping evaluation weights

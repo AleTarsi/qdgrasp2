@@ -6,6 +6,9 @@ import os
 import torch
 from tqdm import tqdm
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -38,7 +41,7 @@ class Genesis_simulation:
         
         self.ee_geom_idx = None
         
-    def build_scene(self, pop_size, w_t_obj, w_q_obj, scale_object, render_mode, object_name, end_effector_id, obj_vis_mode, robot_vis_mode, contact_vis):
+    def build_scene(self, pop_size, w_t_obj, w_q_obj, scale_object, render_mode, object_name, end_effector_id, obj_vis_mode, robot_vis_mode, contact_vis, floating_gripper=False, rendered_envs_idx=None, center_envs_at_origin=True):
         
         gs.init(backend=genesis_backend(), theme="dark")
 
@@ -64,7 +67,7 @@ class Genesis_simulation:
                 show_link_frame=False,  # do not visualize coordinate frames of entity links
                 show_cameras=False,  # do not visualize mesh and frustum of the cameras added
                 ambient_light=(0.20, 0.20, 0.20),  # ambient light setting
-                rendered_envs_idx=list(range(pop_size)),
+                rendered_envs_idx=list(range(pop_size)) if rendered_envs_idx is None else rendered_envs_idx,
                 lights=[
                     {
                         "type": "directional",
@@ -102,12 +105,18 @@ class Genesis_simulation:
             vis_mode = obj_vis_mode,
         )
 
-        self.robot = self.scene.add_entity(
-            gs.morphs.MJCF(
-                file = os.path.join(ROBOT_MODELS_DIR, f"{end_effector_id}", "panda.xml")), 
-                material = gs.materials.Rigid(gravity_compensation = 1.0),
-            vis_mode = robot_vis_mode
-        )
+        self.floating_gripper = floating_gripper
+        robot_path = Path(ROBOT_MODELS_DIR) / end_effector_id / "panda.xml"
+        with TemporaryDirectory() as model_dir:
+            if floating_gripper:
+                floating_path = Path(model_dir) / "gripper.xml"
+                self._write_floating_gripper(robot_path, floating_path, end_effector_id)
+                robot_path = floating_path
+            self.robot = self.scene.add_entity(
+                gs.morphs.MJCF(file=str(robot_path)),
+                material=gs.materials.Rigid(gravity_compensation=1.0),
+                vis_mode=robot_vis_mode,
+            )
 
         # self.display_debug_tool.cam = self.scene.add_camera(
         #     res=(1280, 960), pos=(3.5, 0.0, 2.5), lookat=w_t_obj[:3], fov=30, GUI=False
@@ -124,7 +133,11 @@ class Genesis_simulation:
         
         print("##### begin build parallel")
 
-        self.scene.build(n_envs=pop_size, env_spacing=(1.2, 1.2))
+        self.scene.build(
+            n_envs=pop_size,
+            env_spacing=(1.2, 1.2),
+            center_envs_at_origin=center_envs_at_origin,
+        )
 
         print("##### end build parallel")
         
@@ -137,16 +150,48 @@ class Genesis_simulation:
         self.object_link = self.object.get_joint("obj_joint").link
         self.object_mass = float(self.object.get_mass())
         # pdb.set_trace()
+
+    @staticmethod
+    def _write_floating_gripper(robot_path, output_path, end_effector_id):
+        model = ET.parse(robot_path)
+        root = model.getroot()
+        world = root.find("worldbody")
+        hand = world.find(f".//body[@name='{end_effector_id}']")
+        hand.attrib.pop("pos", None)
+        hand.attrib.pop("quat", None)
+        hand.insert(0, ET.Element("freejoint", name="gripper_base"))
+        for body in list(world):
+            world.remove(body)
+        world.append(hand)
+        compiler = root.find("compiler")
+        compiler.set("meshdir", str(robot_path.parent / compiler.get("meshdir", "")))
+        joint_names = {joint.get("name") for joint in hand.iter("joint")}
+        for actuator in root.findall("actuator"):
+            for entry in list(actuator):
+                if "joint" in entry.attrib and entry.get("joint") not in joint_names:
+                    actuator.remove(entry)
+            if not len(actuator):
+                root.remove(actuator)
+        for keyframe in root.findall("keyframe"):
+            root.remove(keyframe)
+        model.write(output_path, encoding="utf-8")
+
+    def gripper_dof_targets(self, poses, finger_positions):
+        """Convert world position, quaternion and finger targets to Genesis DOF positions."""
+        self.robot.set_qpos(torch.cat((poses, finger_positions), dim=1))
+        return self.robot.get_dofs_position()
         
     def get_end_effector_joints_idx(self) -> List[int]:
         if self.end_effector_id in ["franka_hand", "wonik_allegro_hand", "UMI"]:
-            return [joint.idx_local for joint in self.robot.joints if joint.name in self.gripper.ee_params["joint_names"]]
+            return self.get_idx_fingers_dof(self.end_effector_id, self.gripper.ee_params["joint_names"])
         else:
             raise NotImplementedError(f"End effector {self.end_effector_id} not implemented for index retrieval.")
         
     def get_robot_joints_idx(self) -> List[int]:
+        if self.floating_gripper:
+            return list(range(6))
         if self.robot_id in ["fer"]:
-            return [joint.idx_local for joint in self.robot.joints if joint.name in self.robot_joints_names]
+            return [self.robot.get_joint(name).dofs_idx_local[0] for name in self.robot_joints_names]
         else:
             raise NotImplementedError(f"Robot {self.robot_id} not implemented for index retrieval.")
         
@@ -371,7 +416,7 @@ class Genesis_simulation:
             joint_idx = []
             for joint in joint_names:
                 joint_idx += [
-                    self.robot.joints[i].idx_local for i in range(len(self.robot.joints)) if self.robot.joints[i].name == joint
+                    candidate.dofs_idx_local[0] for candidate in self.robot.joints if candidate.name == joint
                 ]
 
             return joint_idx

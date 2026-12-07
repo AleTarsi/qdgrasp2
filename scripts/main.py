@@ -60,7 +60,8 @@ class QDTrajectory():
             end_effector_id=qd_params["end_effector_id"],
             obj_vis_mode=sim_params["vis_object_collision"],
             robot_vis_mode=sim_params["vis_robot_collision"],
-            contact_vis=sim_params["vis_contacts"]
+            contact_vis=sim_params["vis_contacts"],
+            floating_gripper=True,
         )
         
         self.qd_evaluation = EvaluationSimulation(simulator)
@@ -107,14 +108,13 @@ class QDTrajectory():
             )
 
             # Select parents to be mutated from archive
-            selected_parents, parents_configs, grasp_modes, parents_w_t_objs, parents_w_q_objs = self.qd_archive.select_MAP_Elite_Success_Explorer(
+            selected_parents, grasp_modes, parents_w_t_objs, parents_w_q_objs = self.qd_archive.select_MAP_Elite_Success_Explorer(
                 pop_size=qd_params["pop_size"],
             )
             
             # Generate mutated genomes from selected parents and random individuals unitil reaching the population size
             genome_list, grasp_configs, grasp_modes, w_t_obj, w_q_obj = self.qd_evaluation.gen_mutated_valid_genomes(
                 selected_parents=selected_parents,
-                parents_configs=parents_configs,
                 parents_grasp_modes=grasp_modes,
                 parents_w_t_objs=parents_w_t_objs,
                 parents_w_q_objs=parents_w_q_objs,
@@ -154,9 +154,6 @@ class QDTrajectory():
                 )
             )
             
-            if gripper.end_effector_id == "wonik_allegro_hand":
-                finger_qpos_final = finger_qpos_final[:, [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]
-                
             ordered_archive = self.qd_archive.store(
                 obj_t_tool, 
                 obj_q_tool, 
@@ -184,7 +181,9 @@ class QDTrajectory():
                 w_t_obj=sim_params["w_t_obj"],
                 w_q_obj=sim_params["w_q_obj"],
                 baseline_grasp="MAP-Elite",
-                end_effector_id=qd_params["end_effector_id"]
+                end_effector_id=qd_params["end_effector_id"],
+                robot_id=qd_params["robot_id"],
+                floating_gripper=True,
             )
             
         print(f"END {nb_generations} generations")

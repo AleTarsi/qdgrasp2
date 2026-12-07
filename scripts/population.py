@@ -241,7 +241,6 @@ class Population:
     @staticmethod
     def get_mutated_genomes(
         selected_parents,
-        parents_configs,
         grasp_modes,
         parents_w_t_objs,
         parents_w_q_objs,
@@ -258,15 +257,13 @@ class Population:
             selected_parents = Population.generate_random_mutations(
                 n_random, original_w_t_obj, original_w_q_obj, grasp_gen_bb, gripper
             )
-            parents_configs = [None] * n_random
             
             grasp_modes= gripper.get_random_grasp_modes(n_random)
             
-            return selected_parents, parents_configs, grasp_modes, original_w_t_obj, original_w_q_obj
+            return selected_parents, grasp_modes, original_w_t_obj, original_w_q_obj
 
         # Select successes and fill the rest with random individuals
         selected_parents = np.asarray(selected_parents, dtype=float)
-        parents_configs = np.asarray(parents_configs, dtype=float)
         grasp_modes = np.asarray(grasp_modes, dtype=int)
         parents_w_t_objs = np.asarray(parents_w_t_objs, dtype=float)
         parents_w_q_objs = np.asarray(parents_w_q_objs, dtype=float)
@@ -285,7 +282,6 @@ class Population:
         device = DEVICE
         
         selected_parents = torch.from_numpy(selected_parents[selected_indices]).to(device).float()
-        parents_configs = torch.from_numpy(parents_configs[selected_indices]).to(device).float()
         grasp_modes = torch.from_numpy(grasp_modes[selected_indices]).to(device).int() 
         parents_w_t_objs = torch.from_numpy(parents_w_t_objs[selected_indices]).to(device).float()
         parents_w_q_objs = torch.from_numpy(parents_w_q_objs[selected_indices]).to(device).float()
@@ -309,9 +305,5 @@ class Population:
         
         w_t_obj = torch.cat((parents_w_t_objs, rand_w_t_obj), dim=0)
         w_q_obj = torch.cat((parents_w_q_objs, rand_w_q_obj), dim=0)
-        
-        # Reset finger positions for all parents configurations.
-        idx = Population.idx_finger_qpos()
-        parents_configs[:, idx] = genome_list[:target_nb_success, idx]  # Reset finger positions for all
-        
-        return genome_list, parents_configs, grasp_modes, w_t_obj, w_q_obj
+
+        return genome_list, grasp_modes, w_t_obj, w_q_obj

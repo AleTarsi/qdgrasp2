@@ -24,10 +24,11 @@ class ReplaySimulation():
         
         self.qd_params = get_qd_params()
         self.sim_params = get_simulation_params()
-        self.gripper: Gripper = create_gripper(self.qd_params["end_effector_id"])
-        
         archive_info, run_name = Archive.get_archive_info(run)
         self.run_name = run_name
+        end_effector_id = archive_info.get("end_effector_id", self.qd_params["end_effector_id"])
+        robot_id = archive_info.get("robot_id", self.qd_params["robot_id"])
+        self.gripper: Gripper = create_gripper(end_effector_id)
         
         if obj_name != "":
             self.obj_name = obj_name
@@ -50,7 +51,7 @@ class ReplaySimulation():
         self.n_best = min(n_best, pop_size, archive_info["nbr_succes_in_archive"])
         
         # Setup Simulation
-        simulator = Genesis_simulation(end_effector_id=self.qd_params["end_effector_id"], robot_id=self.qd_params["robot_id"])
+        simulator = Genesis_simulation(end_effector_id=end_effector_id, robot_id=robot_id)
         simulator.build_scene(
             pop_size=self.n_best,
             w_t_obj= self.sim_params["w_t_obj"],
@@ -61,7 +62,8 @@ class ReplaySimulation():
             end_effector_id=self.gripper.end_effector_id,
             obj_vis_mode=self.sim_params["vis_object_collision"],
             robot_vis_mode=self.sim_params["vis_robot_collision"],
-            contact_vis=self.sim_params["vis_contacts"]
+            contact_vis=self.sim_params["vis_contacts"],
+            floating_gripper=archive_info.get("floating_gripper", False),
         )
         
         self.evaluator = EvaluationSimulation(simulator)

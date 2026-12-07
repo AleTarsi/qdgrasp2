@@ -17,6 +17,7 @@ scripts = ["env.bat"]
 main = { cmd = "python scripts/main.py", description = "Run QD grasp generation (scripts/main.py)" }
 # Re-evaluate a run's archive: pixi run replay [--run <folder in local_data/>] [--n_best N] ... (default: latest run)
 replay = { cmd = "python scripts/replay_simulation.py", description = "Re-evaluate a run's archive (scripts/replay_simulation.py)" }
+ik-scan = { cmd = "python scripts/scan_grasp_ik.py", description = "Check all archived grasps at one sampled object pose on the full robot" }
 # Export a run's filtered archive to local_data/<run>/<object>.json: pixi run convert [--run <folder in local_data/>]
 convert = { cmd = "python scripts/convert_results.py", description = "Export a run's filtered archive to local_data/<run>/<object>.json" }
 test = { cmd = "pytest qdgrasp2/tests", description = "Run the unit tests" }

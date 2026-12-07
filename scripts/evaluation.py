@@ -16,7 +16,7 @@ from population import Population
 import pdb
 from qdgrasp2.quaternions import quat_rotate_torch, quat_mult_torch, quat_conjugate_torch, batch_quat_mult_torch
 from qdgrasp2.torch_utils import count_unique_per_row
-from qdgrasp2.utils import get_end_effector_params, get_number_of_parents, get_simulation_params
+from qdgrasp2.utils import get_end_effector_params, get_simulation_params
 from qdgrasp2.end_effectors import Gripper
 from qdgrasp2.device import DEVICE
 from dataclasses import dataclass
@@ -67,65 +67,19 @@ class EvaluationSimulation():
         return rand_w_t_obj, rand_w_q_obj
     
     def validate_mutated_genomes(self,
-                         n_parents,
                          genomes,
-                         parents_configs,
                          grasp_modes,
-                         pop_size,
                          w_t_obj,
                          w_q_obj,
                          gripper,
-                         robot_joints_idx,
                          grasp_gen_bb,
                          penetration_threshold,
                          verbose: bool = False
-                        ) -> None:
-        
-        
-        # Genomes are expressed in the world frame
-        
-        if verbose:
-            print(f"Selected parents: {n_parents}, Pop size: {pop_size},  \
-                    Total candidates for evaluation: {genomes.shape[0]}"
-            )        
-
-        # Known parents configs
-        if n_parents > 0:       
-            grasp_config_mutated, error_mutated = self.simulator.ik(
-                positions=genomes[:n_parents, Population.idx_translation()],
-                quaternions=genomes[:n_parents, Population.idx_quaternion()],
-                init_qpos=parents_configs[:n_parents],
-                envs_idx=np.arange(n_parents),
-                dofs_idx_local=robot_joints_idx
-            )
-            
-        # Random genomes
-        grasp_config_random, error_random = self.simulator.ik(
-            positions=genomes[n_parents:, Population.idx_translation()],
-            quaternions=genomes[n_parents:, Population.idx_quaternion()],
-            envs_idx=np.arange(n_parents, pop_size),
-            dofs_idx_local=robot_joints_idx
+                        ):
+        grasp_config = self.simulator.gripper_dof_targets(
+            genomes[:, :7], genomes[:, Population.idx_finger_qpos()]
         )
-        
-        if n_parents > 0:
-            grasp_config = torch.cat((grasp_config_mutated, grasp_config_random), dim=0)
-            error = torch.cat((error_mutated, error_random), dim=0)
-        else:
-            grasp_config = grasp_config_random
-            error = error_random
-            
-        # Correct finger_position for the grasp configs as the IK solver messes them up.
-        grasp_config[:, Population.idx_finger_qpos()] = genomes[:, Population.idx_finger_qpos()]
-        
-        # compute norm of torch tensor and compare with threshold
-        mask_translation = torch.linalg.norm(error[:, :3], dim=1) < 5e-4 # Threshold for translation error
-        mask_rotation = torch.linalg.norm(error[:, 3:6], dim=1) < 5e-3 # Threshold for rotation error
-        mask_ik = mask_translation & mask_rotation
-        
-        if verbose:
-            print(f"IK success rate: {mask_ik.sum().item()} / {grasp_config.shape[0]} candidates")
-            print(f"shape grasp_config: {grasp_config.shape}, shape error: {error.shape}, shape mask_ik: {mask_ik.shape}")
-        
+
         # Reset obj pose and set robot dof and finger dof
         self.prepare_scene(grasp_configs=grasp_config, w_t_obj=w_t_obj, w_q_obj=w_q_obj, simulation_step=True)
         
@@ -145,15 +99,14 @@ class EvaluationSimulation():
         penetration_check = robot_obj_penetration < penetration_threshold
         mask_penetration = penetration_check.all(dim=1) 
         
-        # Combine the IK mask and the bounding box mask to determine which genomes are valid
-        mask_valid = mask_ik & mask_inside_bb & mask_penetration
+        # Keep candidates inside the box without excessive penetration.
+        mask_valid = mask_inside_bb & mask_penetration
         if verbose:
-            print(f"successful IK and inside bounding box: {mask_valid.sum().item()} / {grasp_config.shape[0]} candidates")
+            print(f"Valid grasps: {mask_valid.sum().item()} / {grasp_config.shape[0]} candidates")
         
         # How many candidates each filter rejected (a candidate can fail several)
         rejections = {
             "candidates": genomes.shape[0],
-            "ik": int((~mask_ik).sum().item()),
             "outside_box": int((~mask_inside_bb).sum().item()),
             "penetration": int((~mask_penetration).sum().item()),
         }
@@ -162,7 +115,6 @@ class EvaluationSimulation():
         
     def gen_mutated_valid_genomes(self,
                          selected_parents,
-                         parents_configs,
                          parents_grasp_modes,
                          parents_w_t_objs,
                          parents_w_q_objs,
@@ -175,21 +127,17 @@ class EvaluationSimulation():
                          mutation_coef_q,
                          penetration_threshold,
                          max_candidate_batches: int = 50,
-                        ) -> None:
-        """Generate candidate batches until pop_size of them pass IK, the box check and the penetration check.
+                        ):
+        """Generate candidate batches until pop_size of them pass the box and penetration checks.
         Raises RuntimeError after max_candidate_batches batches without enough valid candidates."""
-        
-        robot_joints_idx = self.simulator.get_robot_joints_idx()
-        
-        n_parents = get_number_of_parents(selected_parents)
-        
+
         genomes = grasp_gen_bb.new_empty(0)
         grasp_configs = grasp_gen_bb.new_empty(0)
         grasp_modes = grasp_gen_bb.new_empty(0)
         w_t_obj = grasp_gen_bb.new_empty(0)
         w_q_obj = grasp_gen_bb.new_empty(0)
         
-        totals = {"candidates": 0, "ik": 0, "outside_box": 0, "penetration": 0}
+        totals = {"candidates": 0, "outside_box": 0, "penetration": 0}
         n_batches = 0
         
         while(genomes.shape[0] < pop_size):
@@ -199,9 +147,8 @@ class EvaluationSimulation():
             n_batches += 1
         
             # Generate mutated genomes from selected parents and random individuals unitil reaching the population size
-            new_genomes, new_parents_configs, new_grasp_modes, new_w_t_obj, new_w_q_obj = Population.get_mutated_genomes(
+            new_genomes, new_grasp_modes, new_w_t_obj, new_w_q_obj = Population.get_mutated_genomes(
                 selected_parents=selected_parents,
-                parents_configs=parents_configs,
                 grasp_modes=parents_grasp_modes,
                 parents_w_t_objs=parents_w_t_objs,
                 parents_w_q_objs=parents_w_q_objs,
@@ -216,15 +163,11 @@ class EvaluationSimulation():
             
             
             validated_genomes, validated_grasp_configs, validated_grasp_modes, validated_w_t_obj, validated_w_q_obj, rejections = self.validate_mutated_genomes(
-                n_parents=n_parents,
                 genomes=new_genomes,
                 grasp_modes=new_grasp_modes,
-                parents_configs=new_parents_configs,
-                pop_size=pop_size,
                 w_t_obj=new_w_t_obj,
                 w_q_obj=new_w_q_obj,
                 gripper=gripper,
-                robot_joints_idx=robot_joints_idx,
                 grasp_gen_bb=grasp_gen_bb,
                 penetration_threshold=penetration_threshold,
                 verbose=False
@@ -253,13 +196,12 @@ class EvaluationSimulation():
     @staticmethod
     def _rejection_summary(totals: dict) -> str:
         n = max(totals["candidates"], 1)
-        return (f"of {totals['candidates']} candidates, IK failed {totals['ik'] / n:.1%}, outside box {totals['outside_box'] / n:.1%}, "
+        return (f"of {totals['candidates']} candidates, outside box {totals['outside_box'] / n:.1%}, "
                 f"penetration {totals['penetration'] / n:.1%} (a candidate can fail several)")
 
     @staticmethod
     def _rejection_hint(totals: dict) -> str:
         hints = {
-            "ik": "Most fail IK: check that object_pose.w_t_obj (simulation.yaml) is within the arm's reach.",
             "outside_box": "Most land outside the box: check the object mesh and its scale in <object>.urdf "
                            "and the gripper's tool_t_ee (end_effector.yaml).",
             "penetration": "Most penetrate the object: check penetration_threshold (simulation.yaml) and the object's collision mesh.",

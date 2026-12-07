@@ -24,8 +24,8 @@ Each generation evaluates `pop_size` grasp candidates in parallel:
 - **Half are random**, sampled in a box around the object: the mesh's bounding box grown by
   `offset_around_object`. The 3×3×3 regions of that box that hold few archive grasps are sampled more often.
 
-A candidate is kept only if inverse kinematics succeeds, its grasp point falls inside the box and it does
-not penetrate the object. Its grasping score combines four tests (weights in `qd_params.yaml`):
+A free-floating gripper evaluates candidates whose grasp points fall inside the box and whose initial
+penetration is within tolerance. Its grasping score combines four tests (weights in `qd_params.yaml`):
 force endurance under an external push, contact surface, finger motion, and resilience to object pose
 changes.
 
@@ -33,7 +33,8 @@ The archive has one cell per combination of grasp point position (8 bins per axi
 (8 bins per axis) and grasp mode. Candidates scoring below `grasping_threshold` are dropped. Otherwise a
 candidate fills an empty cell, or replaces the cell's grasp if it scores higher.
 
-Supported hands: `franka_hand`, `wonik_allegro_hand` and `UMI`, on the Franka arm (`robot_id: fer`).
+Supported hands are `franka_hand`, `wonik_allegro_hand` and `UMI`. The reachability scan mounts the
+selected hand on the Franka arm (`robot_id: fer`).
 
 ## Installation
 
@@ -56,6 +57,9 @@ and uses the system NVIDIA driver. Every `pixi run` sets the paths the code read
 # Generate an archive (values not given come from config/<setup>/qd_params.yaml)
 pixi run main --object_name mug --end_effector_id franka_hand
 
+# Check arm IK for every grasp in the latest run at one randomly sampled object pose
+pixi run ik-scan --seed 42 --viewer
+
 # Re-evaluate a run's best grasps (default: the latest run)
 pixi run replay --run <folder in local_data/> --n_best 50
 
@@ -65,6 +69,14 @@ pixi run convert --run <folder in local_data/>
 # Unit tests
 pixi run test
 ```
+
+`ik-scan` reads `archive.jsonl` and writes the feasible IK endpoints and their original scores to
+`ik_scan.json` in the same run folder. Use `--run` to select an earlier run. The scan samples a random
+orientation and a translation within 5 cm per axis of the configured object position by default.
+`--position-radius` sets that translation range in meters. `--viewer` cycles through reachable grasps
+from highest to lowest total quality (grasp quality plus IK quality), holding each for two seconds.
+The scan checks joint limits and pose error
+at the grasp endpoint. Real execution also requires a collision-free trajectory.
 
 `pixi run main ... --export` runs the export at the end of the search. To generate and export several objects
 one after another, stopping at the first failure:
