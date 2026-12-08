@@ -49,3 +49,5 @@ qdgrasp2 = { path = "qdgrasp2", editable = true }
 ruamel-yaml = ">=0.19.1, <0.20"
 pytest = ">=8.3, <9"
 
+[activation.env]
+PYTHONNOUSERSITE = "1"
