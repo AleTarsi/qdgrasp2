@@ -21,14 +21,12 @@ from qdgrasp2.gripper import Gripper
 class QDGrasp():
     "Quality-diversity grasp search: the archive, the evaluation in simulation and the generation loop"
 
-    def __init__(self, qd_params_path, object_name="", end_effector_id="", pop_size=None):
+    def __init__(self, qd_params_path, object_name="", pop_size=None):
         
         # qd_params.yaml, with the command-line overrides applied; both phases use these
         qd_params = get_qd_params(qd_params_path)
         if object_name != "":
             qd_params["object_name"] = object_name
-        if end_effector_id != "":
-            qd_params["end_effector_id"] = end_effector_id
         if pop_size is not None:
             qd_params["pop_size"] = pop_size
         self.qd_params = qd_params
@@ -191,8 +189,6 @@ def main():
     from argparse import ArgumentParser
     parser = ArgumentParser()
     parser.add_argument("--object_name", type=str, default="", help="Default: object_name in qd_params.yaml.")
-    parser.add_argument("--end_effector_id", type=str, default="",
-                        help="Default: end_effector_id in qd_params.yaml. Must be the hand the setup's end_effector.yaml specifies.")
     parser.add_argument("--pop_size", type=int, default=None,
                         help="Default: pop_size in qd_params.yaml. Grasps simulated in parallel per generation, one "
                              "environment each: more finds more and better grasps, but costs more time and GPU memory. "
@@ -204,7 +200,7 @@ def main():
     
     
     start : float = time.time()
-    qd_grasp: QDGrasp = QDGrasp(args.qd_params_path, args.object_name, args.end_effector_id, args.pop_size)
+    qd_grasp: QDGrasp = QDGrasp(args.qd_params_path, args.object_name, args.pop_size)
     qd_grasp.genereation_iteration_process(start_time=start)
     
     if args.export:

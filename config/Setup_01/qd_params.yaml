@@ -1,6 +1,6 @@
 # Main parameters
 robot_id: "fer"
-end_effector_id: "wonik_allegro_hand" # ["franka_hand", "wonik_allegro_hand"]
+end_effector_id: "wonik_allegro_hand" # ["franka_hand", "wonik_allegro_hand", "UMI"]
 pop_size: 1500
 nb_generations: 15
 object_name: "mug"

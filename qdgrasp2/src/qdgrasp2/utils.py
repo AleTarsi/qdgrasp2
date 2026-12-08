@@ -8,7 +8,7 @@ from scipy.spatial.transform import Rotation
 
 from ruamel.yaml.comments import CommentedSeq
 
-from qdgrasp2.paths import OBJ_MODELS_DIR, config_path
+from qdgrasp2.paths import DEFAULT_CONFIG_DIR, OBJ_MODELS_DIR, config_path
 
 
 def unit_quaternion(q, name: str = "quaternion", tol: float = 1e-3) -> np.ndarray:
@@ -60,6 +60,19 @@ def parse_end_effector_params(end_effector_params):
         "maximum_finger_opening": end_effector_params.get("maximum_finger_opening", None)   
     }
     
+def setups_with_end_effector(end_effector_id):
+    """Names of the setups in config/ whose end_effector.yaml specifies end_effector_id."""
+    config_root = os.path.dirname(DEFAULT_CONFIG_DIR)
+    setups = []
+    for name in sorted(os.listdir(config_root)):
+        path = os.path.join(config_root, name, "end_effector.yaml")
+        if os.path.isfile(path):
+            with open(path, "r") as file:
+                if end_effector_id in (yaml.safe_load(file) or {}):
+                    setups.append(name)
+    return setups
+
+
 def get_end_effector_params(end_effector_id):
     """Parameters of the setup's end effector, from config/<setup>/end_effector.yaml. The file holds one entry, the hand
     named by end_effector_id in qd_params.yaml; asking for another hand is an error."""
@@ -69,8 +82,11 @@ def get_end_effector_params(end_effector_id):
     if len(data) != 1:
         raise ValueError(f"{path} must specify exactly one end effector, found {list(data)}")
     if end_effector_id not in data:
-        raise ValueError(f"{path} specifies the end effector '{next(iter(data))}', not '{end_effector_id}': "
-                         f"set end_effector_id in qd_params.yaml to match, or use another setup (SETUP_NAME)")
+        examples = setups_with_end_effector(end_effector_id)
+        raise ValueError(f"{path} specifies the end effector '{next(iter(data))}', not '{end_effector_id}': the entry "
+                         f"of end_effector.yaml must be the hand named by end_effector_id in qd_params.yaml"
+                         + (f" (the '{end_effector_id}' parameters are in config/{examples[0]}/end_effector.yaml)"
+                            if examples else ""))
     return parse_end_effector_params(data[end_effector_id])
 
 

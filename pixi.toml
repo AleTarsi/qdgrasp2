@@ -10,7 +10,7 @@ scripts = ["env.sh"]
 
 [tasks]
 # Generate a grasp archive. Extra arguments are passed through, e.g.
-#   pixi run generate --object_name mug --end_effector_id franka_hand --qd_params_path config/Setup_00/qd_params.yaml
+#   pixi run generate --object_name mug --pop_size 500   (the hand comes from the setup: SETUP_NAME=my_setup pixi run generate ...)
 generate = { cmd = "python scripts/generate.py", description = "Run QD grasp generation (scripts/generate.py)" }
 # Re-evaluate a run's best grasps: pixi run replay [--run <folder in local_data/>] [--n_best N] [--max_envs M, default 50] [--render_mode] (default: latest run)
 replay = { cmd = "python scripts/replay_simulation.py", description = "Re-evaluate a run's archive (scripts/replay_simulation.py)" }

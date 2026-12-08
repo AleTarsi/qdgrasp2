@@ -23,7 +23,7 @@ pixi install
 **3. Generate grasps for the example mug with the Franka hand:**
 
 ```bash
-pixi run generate --object_name mug --end_effector_id franka_hand --pop_size 500
+pixi run generate --object_name mug --pop_size 500
 ```
 
 The run writes its archive to `local_data/<date>_Time_<time>_mug/`.
@@ -73,15 +73,22 @@ Parameters live in `config/<setup>/`:
 | `end_effector.yaml` | the setup's hand: joints, joint limits, initial finger ranges, `tool_t_ee` (see below) |
 | `robot.yaml` | arm parameters |
 
-The setup is `Default` unless you set `SETUP_NAME`. A setup that does not exist yet is created as a copy of
-`config/Default/`:
+The setup is `Default` unless you set `SETUP_NAME`. To change the parameters, create your own setup and edit its
+files, instead of editing `config/Default/`:
 
 ```bash
-SETUP_NAME=Setup_01 pixi run generate --pop_size 500
+cp -r config/Default config/my_setup                 # 1. create the setup from Default
+# 2. edit config/my_setup/*.yaml: object, hand, population size, ...
+SETUP_NAME=my_setup pixi run generate --pop_size 500  # 3. run with it
 ```
 
+A setup that does not exist yet is also created as a copy of `config/Default/` the first time you run with it.
+
 A setup uses one hand: `end_effector.yaml` holds a single entry, named by `end_effector_id` in `qd_params.yaml`. To
-run another hand, use a setup whose `end_effector.yaml` specifies it (`--end_effector_id` must match the setup's hand).
+run another hand, set `end_effector_id` in your setup's `qd_params.yaml` and replace the entry of its
+`end_effector.yaml` with that hand's parameters. The hand is chosen in the setup, not on the command line, so a hand
+always comes with its parameters. `config/Setup_00/` (Franka hand), `config/Setup_01/` (Allegro hand) and
+`config/Setup_02/` (UMI) are examples to copy the parameters from.
 
 ### Objects
 
