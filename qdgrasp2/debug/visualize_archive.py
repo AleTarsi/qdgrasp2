@@ -1,7 +1,7 @@
 """Show every candidate of a run's archive around the object.
 
 Draws the fingertip point (obj_t_ee, object frame) of each archive entry, coloured by grasping score,
-over the object mesh, the grasp box of main.py and its 3x3x3 regions (the bias grid of Population).
+over the object mesh, the grasp box of generate.py and its 3x3x3 regions (the bias grid of Population).
 Also draws the mesh's own bounding box (red): the grasp box is that box grown by offset_around_object.
 
 Run: pixi run python qdgrasp2/debug/visualize_archive.py [--run <folder in local_data/>] [--filtered]
@@ -95,7 +95,7 @@ def main():
     object_name, ee_id = info["object_name"], info["end_effector_id"]
     gripper = create_gripper(ee_id)
 
-    # Same box as main.py
+    # Same box as generate.py
     mesh_min, mesh_max = get_obj_bounds(object_name)
     offset = get_simulation_params()["offset_around_object"]
     lo = mesh_min - offset

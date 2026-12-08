@@ -23,7 +23,7 @@ pixi install
 **3. Generate grasps for the example mug with the Franka hand:**
 
 ```bash
-pixi run main --object_name mug --end_effector_id franka_hand --pop_size 500
+pixi run generate --object_name mug --end_effector_id franka_hand --pop_size 500
 ```
 
 The run writes its archive to `local_data/<date>_Time_<time>_mug/`.
@@ -48,7 +48,7 @@ grasps, one environment each (max envs set to 50 by default). `--render_mode` op
 __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia pixi run replay --render_mode
 ```
 
-The same works for `pixi run main`. This needs the NVIDIA driver; without it, these variables break OpenGL.
+The same works for `pixi run generate`. This needs the NVIDIA driver; without it, these variables break OpenGL.
 
 ### Output
 
@@ -77,7 +77,7 @@ The setup is `Default` unless you set `SETUP_NAME`. A setup that does not exist 
 `config/Default/`:
 
 ```bash
-SETUP_NAME=Setup_01 pixi run main --pop_size 500
+SETUP_NAME=Setup_01 pixi run generate --pop_size 500
 ```
 
 A setup uses one hand: `end_effector.yaml` holds a single entry, named by `end_effector_id` in `qd_params.yaml`. To
@@ -94,7 +94,7 @@ Objects are read from `$OBJ_DATA_DIR/models/<name>/`. The default is
 To use another dataset:
 
 ```bash
-OBJ_DATA_DIR=/path/to/object_data pixi run main --object_name <name> --pop_size 500
+OBJ_DATA_DIR=/path/to/object_data pixi run generate --object_name <name> --pop_size 500
 ```
 
 ### Adding an end effector

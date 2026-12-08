@@ -120,7 +120,7 @@ class Genesis_simulation:
             if "too large" in message or "out of memory" in message:
                 raise RuntimeError(
                     f"The simulation of {pop_size} parallel environments does not fit in the GPU memory (VRAM). "
-                    f"Reduce the number of environments: --pop_size (main.py, or pop_size in qd_params.yaml) or "
+                    f"Reduce the number of environments: --pop_size (generate.py, or pop_size in qd_params.yaml) or "
                     f"--max_envs (replay_simulation.py). Hands with many joints, like the Allegro, need fewer.") from e
             raise
 
