@@ -97,6 +97,10 @@ Objects are read from `$OBJ_DATA_DIR/models/<name>/`. The default is
 - the visual and collision meshes the URDF refers to;
 - `<name>_info.yaml`.
 
+To add an object, put its mesh (`.stl`, `.ply` or `.obj`) in `$OBJ_DATA_DIR/models/<name>/<name>.<ext>` and run
+`pixi run add_object <name>`: it writes the other files (see
+[assets/object_data/models/README.md](assets/object_data/models/README.md)).
+
 To use another dataset:
 
 ```bash

@@ -15,6 +15,7 @@ generate = { cmd = "python scripts/generate.py", description = "Run QD grasp gen
 # Re-evaluate a run's best grasps: pixi run replay [--run <folder in local_data/>] [--n_best N] [--max_envs M, default 50] [--render_mode] (default: latest run)
 replay = { cmd = "python scripts/replay_simulation.py", description = "Re-evaluate a run's archive (scripts/replay_simulation.py)" }
 test = { cmd = "pytest qdgrasp2/tests", description = "Run the unit tests" }
+add_object = { cmd = "python assets/object_data/models/utils.py", description = "Prepare $OBJ_DATA_DIR/models/<name>/: align, convert, info yaml, collision parts and URDF (see assets/object_data/models/README.md)" }
 
 [dependencies]
 python = "==3.10"
