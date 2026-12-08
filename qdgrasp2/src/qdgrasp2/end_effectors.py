@@ -171,7 +171,7 @@ class WonikAllegro(Gripper):
     def perturbate_grasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor, clearance: float = 0.01):
 
             grasp_configs = grasp_configs.clone()
-            finger_motion = torch.zeros((grasp_configs.shape[0], len(finger_joints_idx)))
+            finger_motion = torch.zeros((grasp_configs.shape[0], len(finger_joints_idx)), dtype=grasp_configs.dtype, device=grasp_configs.device)
             
             low = 0.7
             mid = 0.85
@@ -192,7 +192,10 @@ class WonikAllegro(Gripper):
                     finger_motion[mask] = WonikAllegro.mode2grasp(mode, lows[mask], mids[mask], highs[mask], zeros[mask]).squeeze()
             
             grasp_configs[:, finger_joints_idx] -= finger_motion
-            
+            qpos_min = torch.tensor(self.ee_params["qpos_min"], dtype=grasp_configs.dtype, device=grasp_configs.device)
+            qpos_max = torch.tensor(self.ee_params["qpos_max"], dtype=grasp_configs.dtype, device=grasp_configs.device)
+            grasp_configs[:, finger_joints_idx] = torch.clamp(grasp_configs[:, finger_joints_idx], min=qpos_min, max=qpos_max)
+
             return grasp_configs   
 
 # end_effector_id (as in config/<setup>/end_effector.yaml and assets/robot_models/<end_effector_id>/) -> its Gripper class

@@ -24,7 +24,8 @@ class Gripper(ABC):
     # The contact surface score rewards grasps where the expected fingertips touch the object, not other parts of
     # the fingers (e.g. the Allegro capsule tips, not the finger phalanges).
     tip_geom_type: str = None
-    # Opening added to the fingers before replaying a stored grasp (replay_simulation.py), in joint units.
+    # Opening added to the closed fingers to get the pre-grasp stored in the archive (pregrasp_joint_config), in joint
+    # units. Clamped to the joint limits, so the actual opening can be smaller.
     pregrasp_clearance: float = 0.0
     # Simulation steps between closing the fingers and checking the grasp (contacts, finger velocity). Slow hands need
     # more for their fingers to reach the object, but the longer the fingers keep closing, the more grasps turn invalid.
@@ -111,4 +112,4 @@ class Gripper(ABC):
     @abstractmethod
     def perturbate_grasp_pose(self, grasp_configs: torch.Tensor, finger_joints_idx: list, grasp_modes: torch.Tensor,
                               clearance: float = 0.01) -> torch.Tensor:
-        """Copy of grasp_configs with the fingers opened by clearance (pre-grasp pose)."""
+        """Copy of grasp_configs with the fingers opened by clearance (pre-grasp pose), within the joint limits."""

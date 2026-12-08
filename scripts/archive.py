@@ -36,6 +36,7 @@ class Archive():
     def __init__(self, object_name, pop_size):
         
         self.archive_map : dict  = dict()
+        self.pregrasp_clearance = None  # Gripper.pregrasp_clearance, set by store() and written in the header
         
         experiment_name = f"{time.strftime('%Y-%m-%d')}_Time_{time.strftime('%H-%M-%S')}_{object_name}"          
         self.run_name = experiment_name  # folder of this run in local_data/
@@ -55,7 +56,7 @@ class Archive():
         
         def extract_genomes_and_configs(individuals):
             genomes = [ind["genome"] for ind in individuals]
-            configs = [ind["genome_joint_config"] for ind in individuals]
+            configs = [ind["pregrasp_joint_config"] for ind in individuals]
             grasp_modes = [ind["behavior_descriptor"][BehaviorDescriptor.get_graspmode()] for ind in individuals]
             w_t_objs = [ind["w_t_obj"] for ind in individuals]
             w_q_objs = [ind["w_q_obj"] for ind in individuals]
@@ -92,14 +93,14 @@ class Archive():
 
         return selected_genomes, selected_configs, selected_grasp_modes, selected_w_t_objs, selected_w_q_objs
 
-    def create_archive_entry(self, id, genome, grasping_score, behavior_descriptor, genome_joint_config, single_scores, w_t_obj, w_q_obj):
+    def create_archive_entry(self, id, genome, grasping_score, behavior_descriptor, pregrasp_joint_config, single_scores, w_t_obj, w_q_obj):
         return {
             "id": id,
             "genome": genome,
             "grasping_score": grasping_score,
             "single_scores": single_scores,
             "behavior_descriptor": tuple(int(x) for x in behavior_descriptor),
-            "genome_joint_config": genome_joint_config,
+            "pregrasp_joint_config": pregrasp_joint_config,
             "w_t_obj": w_t_obj,
             "w_q_obj": w_q_obj
         }
@@ -111,7 +112,8 @@ class Archive():
             "grasping_score": "float",
             "single_scores": ["force_endurance_score", "contact_surface_score", "obj_motion_score", "finger_vel_score", "obj_pose_resilience"],
             "behavior_descriptor": "[x,y,z,roll,pitch,yaw,grasp_mode]",
-            "genome_joint_config": "[joint1, joint2, ...]",
+            "pregrasp_joint_config": "[joint1, joint2, ...]",
+            "pregrasp_clearance": self.pregrasp_clearance,
             "w_t_obj": "[x,y,z]",
             "w_q_obj": "[qw,qx,qy,qz]"
         }
@@ -158,7 +160,7 @@ class Archive():
         ids = []
         genomes = []
         grasping_score = []
-        grasp_configs = []
+        pregrasp_configs = []
         grasp_modes = []
         w_t_obj = []
         w_q_obj = []
@@ -169,13 +171,13 @@ class Archive():
                 # Process the data as needed
                 ids.append(data["id"])
                 genomes.append(data["genome"])
-                grasp_configs.append(data["genome_joint_config"])
+                pregrasp_configs.append(data["pregrasp_joint_config"])
                 grasping_score.append(data["grasping_score"])
                 grasp_modes.append(data["behavior_descriptor"][BehaviorDescriptor.get_graspmode()])
                 w_t_obj.append(data["w_t_obj"])
                 w_q_obj.append(data["w_q_obj"])
             
-        return run_name, np.array(ids), np.array(genomes), np.array(grasping_score), np.array(grasp_configs), np.array(grasp_modes), np.array(w_t_obj), np.array(w_q_obj)
+        return run_name, np.array(ids), np.array(genomes), np.array(grasping_score), np.array(pregrasp_configs), np.array(grasp_modes), np.array(w_t_obj), np.array(w_q_obj)
 
     def filter_archive(self, ordered_archive, single_scores_thresholds: dict, max_size: int = 250):
         """Filter archive entries using all configured score thresholds."""
@@ -212,12 +214,14 @@ class Archive():
               gripper: Gripper,
               grasping_score: torch.Tensor,
               grasp_modes: torch.Tensor,
-              genome_joint_config: torch.Tensor,
+              pregrasp_joint_config: torch.Tensor,
               grasp_gen_bb: torch.Tensor,
               single_scores: EvaluationScore,
               generation: int,
               pop_size: int,
               qd_params: dict):
+
+        self.pregrasp_clearance = gripper.pregrasp_clearance
 
         # Convert quaternion to Euler angles for behavior descriptor
         tool_q_ee = torch.tensor(gripper.ee_params["tool_q_ee"], device=obj_q_tool.device, dtype=torch.float32).repeat(pop_size, 1)
@@ -260,7 +264,7 @@ class Archive():
 
         keys = np.concatenate((key_t, key_r, grasp_modes), axis=1)
         
-        genome_joint_config = genome_joint_config.cpu().numpy()
+        pregrasp_joint_config = pregrasp_joint_config.cpu().numpy()
         single_scores = single_scores.to_numpy()
         
         name_jsonl = self.archive_path.replace(".archive", "archive.jsonl")
@@ -278,7 +282,7 @@ class Archive():
                 genome=np.concatenate((obj_t_tool[i], obj_q_tool[i], finger_qpos_final[i]), axis=0),
                 grasping_score=grasping_score[i],
                 behavior_descriptor=keys[i],
-                genome_joint_config=genome_joint_config[i],
+                pregrasp_joint_config=pregrasp_joint_config[i],
                 single_scores={key: single_scores[key][i] for key in single_scores.keys()},
                 w_t_obj=w_t_obj[i],
                 w_q_obj=w_q_obj[i]

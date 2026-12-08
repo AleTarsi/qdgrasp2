@@ -149,8 +149,17 @@ class QDGrasp():
                 )
             )
             
+            # Pre-grasp stored in the archive: the closed robot config (arm joints after closing, which match the
+            # stored object pose and obj_t_tool) with the actuated fingers opened by gripper.pregrasp_clearance.
+            # The closed fingers are in the genome, so the grasp config is this one with the genome fingers.
+            pregrasp_joint_config = genome_joint_config.clone()
+            pregrasp_joint_config[:, fingers_dofs_idx] = gripper.zero_unactuated_joints(
+                pregrasp_joint_config[:, fingers_dofs_idx], grasp_modes)
+            pregrasp_joint_config = gripper.perturbate_grasp_pose(
+                pregrasp_joint_config, fingers_dofs_idx, grasp_modes, clearance=gripper.pregrasp_clearance)
+
             # The archive genome may store the fingers in another order than the simulator (Allegro: thumb first,
-            # for a downstream tool). genome_joint_config keeps the simulator order.
+            # for a downstream tool). pregrasp_joint_config keeps the simulator order.
             finger_qpos_final = gripper.finger_qpos_to_archive_order(finger_qpos_final)
 
             ordered_archive = self.qd_archive.store(
@@ -162,7 +171,7 @@ class QDGrasp():
                 gripper,
                 grasping_score, 
                 grasp_modes,
-                genome_joint_config, 
+                pregrasp_joint_config,
                 grasp_gen_bb,
                 single_scores,
                 generation,

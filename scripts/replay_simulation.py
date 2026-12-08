@@ -89,39 +89,35 @@ class ReplaySimulation():
         device = DEVICE
         
         # Load the archive
-        _, ids, genomes, grasping_score, grasp_configs, grasp_modes, w_t_obj, w_q_obj = Archive.load_archive(self.run_name)
+        _, ids, genomes, grasping_score, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj = Archive.load_archive(self.run_name)
         
         if len(ids) == 0:
             raise ValueError(f"No successful grasps found in the archive for run: {self.run_name}")
         
-        # Sort the archive entries by grasping score in descending order
-        sorted_indices = np.argsort(grasping_score)[::-1]
+        # Sort the archive entries by grasping score in descending order and keep the n_best
+        sorted_indices = np.argsort(grasping_score)[::-1][:self.n_best]
         
-        genomes = [genomes[i] for i in sorted_indices]
-        grasp_configs = [grasp_configs[i] for i in sorted_indices]
-        grasp_modes = [grasp_modes[i] for i in sorted_indices]
-        w_t_obj = [w_t_obj[i] for i in sorted_indices]
-        w_q_obj = [w_q_obj[i] for i in sorted_indices]
-        
-        genomes = np.array(genomes[:self.n_best])
-        grasp_modes = np.array(grasp_modes[:self.n_best])
-        
-        grasp_configs = np.array(grasp_configs[:self.n_best])
-        w_t_obj = np.array(w_t_obj[:self.n_best])
-        w_q_obj = np.array(w_q_obj[:self.n_best])
+        ids = np.array(ids)[sorted_indices]
+        genomes = np.array(genomes)[sorted_indices]
+        grasp_modes = np.array(grasp_modes)[sorted_indices]
+        pregrasp_configs = np.array(pregrasp_configs)[sorted_indices]
+        w_t_obj = np.array(w_t_obj)[sorted_indices]
+        w_q_obj = np.array(w_q_obj)[sorted_indices]
 
         ##### Reset the scene and prepare the robot for evaluation
-        grasp_configs = torch.from_numpy(grasp_configs).to(device).float()
+        # The archive stores the pre-grasp: the closed config with the fingers already opened by
+        # Gripper.pregrasp_clearance and the unactuated joints at 0 (generate.py)
+        pregrasp_configs = torch.from_numpy(pregrasp_configs).to(device).float()
         w_t_obj = torch.from_numpy(w_t_obj).to(device).float()
         w_q_obj = torch.from_numpy(w_q_obj).to(device).float()
         grasp_modes = torch.tensor(grasp_modes).to(device)
 
-        # Joints that the grasp mode does not actuate start at 0, as during the search
-        grasp_configs[:, self.finger_dofs_idx] = self.gripper.zero_unactuated_joints(grasp_configs[:, self.finger_dofs_idx], grasp_modes)
-
-        # Open the fingers a little before replaying (Gripper.pregrasp_clearance, 0 for most hands)
-        pregrasp_configs = self.gripper.perturbate_grasp_pose(grasp_configs, self.finger_dofs_idx, grasp_modes,
-                                                              clearance=self.gripper.pregrasp_clearance)
+        # The grasp config is the pre-grasp with the closed fingers of the genome (archive order -> simulator order),
+        # unactuated joints at 0 as during the search
+        genome_fingers = torch.from_numpy(genomes[:, Population.idx_finger_qpos()]).to(device).float()
+        grasp_configs = pregrasp_configs.clone()
+        grasp_configs[:, self.finger_dofs_idx] = self.gripper.zero_unactuated_joints(
+            self.gripper.finger_qpos_from_archive_order(genome_fingers), grasp_modes)
 
         return ids, genomes, grasp_configs, pregrasp_configs, grasp_modes, w_t_obj, w_q_obj
                 
