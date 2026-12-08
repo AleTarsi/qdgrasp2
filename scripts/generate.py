@@ -194,18 +194,12 @@ def main():
                              "environment each: more finds more and better grasps, but costs more time and GPU memory. "
                              "10 or less opens the viewer.")
     parser.add_argument("--qd_params_path", type=str, default=None)
-    parser.add_argument("--export", action="store_true",
-                        help="At the end, export this run's filtered archive to local_data/<run>/<object>.json (as convert_results.py does).")
     args = parser.parse_args()
     
     
     start : float = time.time()
     qd_grasp: QDGrasp = QDGrasp(args.qd_params_path, args.object_name, args.pop_size)
     qd_grasp.genereation_iteration_process(start_time=start)
-    
-    if args.export:
-        from convert_results import export_run
-        export_run(qd_grasp.qd_archive.run_name)
     
     width = 35
     text = "END"

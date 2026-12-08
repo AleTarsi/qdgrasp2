@@ -14,8 +14,6 @@ scripts = ["env.sh"]
 generate = { cmd = "python scripts/generate.py", description = "Run QD grasp generation (scripts/generate.py)" }
 # Re-evaluate a run's best grasps: pixi run replay [--run <folder in local_data/>] [--n_best N] [--max_envs M, default 50] [--render_mode] (default: latest run)
 replay = { cmd = "python scripts/replay_simulation.py", description = "Re-evaluate a run's archive (scripts/replay_simulation.py)" }
-# Export a run's filtered archive to local_data/<run>/<object>.json: pixi run convert [--run <folder in local_data/>]
-convert = { cmd = "python scripts/convert_results.py", description = "Export a run's filtered archive to local_data/<run>/<object>.json" }
 test = { cmd = "pytest qdgrasp2/tests", description = "Run the unit tests" }
 
 [dependencies]

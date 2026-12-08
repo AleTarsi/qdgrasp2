@@ -97,12 +97,6 @@ def test_unknown_hand_names_the_known_ones():
         get_gripper_class("no_such_hand")
 
 
-def test_export_finger_qpos():
-    assert GRIPPER_CLASSES["franka_hand"].export_finger_qpos([0.03, 0.03]) == [0.03]  # mirrored fingers: one value
-    assert GRIPPER_CLASSES["UMI"].export_finger_qpos([0.02, 0.02]) == [0.02, 0.02]
-    assert GRIPPER_CLASSES["wonik_allegro_hand"].export_finger_qpos(list(range(16))) == list(range(16))
-
-
 def _geom(link, shape):
     return types.SimpleNamespace(link=types.SimpleNamespace(name=link), type=types.SimpleNamespace(name=shape))
 

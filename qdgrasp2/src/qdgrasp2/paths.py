@@ -31,8 +31,7 @@ ROBOT_MODELS_DIR = os.path.join(ASSETS_DIR, "robot_models")  # <end_effector_id>
 OBJ_DATA_DIR = _require_env("OBJ_DATA_DIR")
 OBJ_MODELS_DIR = os.path.join(OBJ_DATA_DIR, "models")
 
-# OUTPUTS: one folder per run, <date>_Time_<time>_<object_name>/, with the exported <object_name>.json
-# (git-ignored)
+# OUTPUTS: one folder per run, <date>_Time_<time>_<object_name>/ (git-ignored)
 LOCAL_DATA_DIR = os.path.join(ROOT_DIR, "local_data")
 
 

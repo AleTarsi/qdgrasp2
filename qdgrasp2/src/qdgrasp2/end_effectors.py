@@ -46,11 +46,6 @@ class FrankaHand(ParallelGripper):
     def __init__(self, end_effector_id: str = "franka_hand"):
         super().__init__(end_effector_id)
 
-    @staticmethod
-    def export_finger_qpos(finger_qpos: list) -> list:
-        # The two finger joints mirror each other: export one opening value
-        return [finger_qpos[0]]
-
 
 class UMI(ParallelGripper):
     # The UMI fingers are single meshes: every finger geom counts, one contact per finger

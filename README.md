@@ -59,7 +59,6 @@ Each run writes a folder `local_data/<date>_Time_<time>_<object>/` containing:
 | `archive.jsonl` | every archive cell: genome (wrist pose in the object frame + finger joints), scores, behaviour descriptor, object pose |
 | `archive_filtered.jsonl` | the cells that pass `archive_thresholds` |
 | `generation_info.json` | object, hand, generations, population size, run time |
-| `<object>.json` | export of the filtered archive (after `convert` or `--export`) |
 
 
 ## Configuration

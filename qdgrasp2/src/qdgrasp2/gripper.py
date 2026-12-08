@@ -68,7 +68,7 @@ class Gripper(ABC):
 
     # ---- Finger order in the archive ----
     # The simulator reads and writes finger joints in the order of `joint_names` in end_effector.yaml (the same order
-    # as the robot model). The archive genome and the exported .json may use another order, expected by tools
+    # as the robot model). The archive genome may use another order, expected by tools
     # downstream. These two methods convert between them; by default the orders are the same.
     def finger_qpos_to_archive_order(self, finger_qpos: torch.Tensor) -> torch.Tensor:
         """(N, ndof) finger joints in `joint_names` order -> the order stored in the archive genome."""
@@ -77,12 +77,6 @@ class Gripper(ABC):
     def finger_qpos_from_archive_order(self, finger_qpos: torch.Tensor) -> torch.Tensor:
         """Inverse of finger_qpos_to_archive_order: archive genome order -> `joint_names` order."""
         return finger_qpos
-
-    @staticmethod
-    def export_finger_qpos(finger_qpos: list) -> list:
-        """Finger joints written to the exported .json (convert_results.py), from one genome's fingers in archive
-        order. A static method, so the export does not need the hand's entry in the active config setup."""
-        return list(finger_qpos)
 
     # ---- Joints left unactuated by a grasp mode ----
     def unactuated_joints_mask(self, grasp_modes: torch.Tensor) -> torch.Tensor:
