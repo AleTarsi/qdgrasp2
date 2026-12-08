@@ -188,7 +188,8 @@ class QDGrasp():
                 w_t_obj=sim_params["w_t_obj"],
                 w_q_obj=sim_params["w_q_obj"],
                 baseline_grasp="MAP-Elite",
-                end_effector_id=qd_params["end_effector_id"]
+                end_effector_id=qd_params["end_effector_id"],
+                pregrasp_clearance=gripper.pregrasp_clearance,
             )
             
         print(f"END {nb_generations} generations")

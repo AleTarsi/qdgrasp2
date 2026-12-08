@@ -36,7 +36,6 @@ class Archive():
     def __init__(self, object_name, pop_size):
         
         self.archive_map : dict  = dict()
-        self.pregrasp_clearance = None  # Gripper.pregrasp_clearance, set by store() and written in the header
         
         experiment_name = f"{time.strftime('%Y-%m-%d')}_Time_{time.strftime('%H-%M-%S')}_{object_name}"          
         self.run_name = experiment_name  # folder of this run in local_data/
@@ -113,7 +112,6 @@ class Archive():
             "single_scores": ["force_endurance_score", "contact_surface_score", "obj_motion_score", "finger_vel_score", "obj_pose_resilience"],
             "behavior_descriptor": "[x,y,z,roll,pitch,yaw,grasp_mode]",
             "pregrasp_joint_config": "[joint1, joint2, ...]",
-            "pregrasp_clearance": self.pregrasp_clearance,
             "w_t_obj": "[x,y,z]",
             "w_q_obj": "[qw,qx,qy,qz]"
         }
@@ -220,8 +218,6 @@ class Archive():
               generation: int,
               pop_size: int,
               qd_params: dict):
-
-        self.pregrasp_clearance = gripper.pregrasp_clearance
 
         # Convert quaternion to Euler angles for behavior descriptor
         tool_q_ee = torch.tensor(gripper.ee_params["tool_q_ee"], device=obj_q_tool.device, dtype=torch.float32).repeat(pop_size, 1)
@@ -334,7 +330,8 @@ class Archive():
              w_t_obj,
              w_q_obj,
              baseline_grasp,
-             end_effector_id):
+             end_effector_id,
+             pregrasp_clearance):
             
         file_name = self.archive_path.replace(".archive", "generation_info.json")
         total_time = time.strftime("%H:%M:%S", time.gmtime( time.time() - start_time))
@@ -342,6 +339,7 @@ class Archive():
         data = {
             "object_name": object_name,
             "end_effector_id": end_effector_id,
+            "pregrasp_clearance": pregrasp_clearance,  # opening of pregrasp_joint_config, in joint units
             "generation": generation + 1,
             "pop_size": pop_size,
             "nbr_succes_in_archive": len(ordered_archive),
