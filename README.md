@@ -1,7 +1,12 @@
 # qdgrasp2: quality-diversity grasp generation in Genesis
 
+
+
 Generates grasp poses using quality-diversity (QD) algorithms in Genesis World.
 
+![teaser](assets/teaser.png)
+
+Currently supports the Franka hand, Allegro hand and Franka hand with UMI fingers.
 
 ## Quick start
 
@@ -41,14 +46,6 @@ pixi run replay --render_mode
 
 `replay` picks the latest run in `local_data/` unless you pass `--run <folder>`. It replays the
 grasps, one environment each (max envs set to 50 by default). `--render_mode` opens the viewer and allows to inspect the grasps.
-
-**TROUBLESHOOTING WITH THE RENDERER** (e.g. a segmentation fault when the viewer opens): Make the viewer draw on the NVIDIA GPU by setting these two environment variables:
-
-```bash
-__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia pixi run replay --render_mode
-```
-
-The same works for `pixi run generate`. This needs the NVIDIA driver; without it, these variables break OpenGL.
 
 ### Output
 
