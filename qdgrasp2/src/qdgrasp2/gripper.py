@@ -79,6 +79,19 @@ class Gripper(ABC):
         """Inverse of finger_qpos_to_archive_order: archive genome order -> `joint_names` order."""
         return finger_qpos
 
+    def joint_config_to_archive_order(self, joint_config, finger_dofs_idx: list):
+        """Copy of (N, n_joints) robot configs with the finger joints (columns finger_dofs_idx, in `joint_names`
+        order) put in the archive genome order; the arm joints are unchanged. Torch tensors or numpy arrays."""
+        out = joint_config.clone() if isinstance(joint_config, torch.Tensor) else joint_config.copy()
+        out[:, finger_dofs_idx] = self.finger_qpos_to_archive_order(joint_config[:, finger_dofs_idx])
+        return out
+
+    def joint_config_from_archive_order(self, joint_config, finger_dofs_idx: list):
+        """Inverse of joint_config_to_archive_order: finger joints from archive order back to `joint_names` order."""
+        out = joint_config.clone() if isinstance(joint_config, torch.Tensor) else joint_config.copy()
+        out[:, finger_dofs_idx] = self.finger_qpos_from_archive_order(joint_config[:, finger_dofs_idx])
+        return out
+
     # ---- Joints left unactuated by a grasp mode ----
     def unactuated_joints_mask(self, grasp_modes: torch.Tensor) -> torch.Tensor:
         """(N, ndof) bool, True for the finger joints that the grasp mode of each row does not close (zero command

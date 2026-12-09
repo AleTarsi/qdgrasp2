@@ -107,7 +107,9 @@ class ReplaySimulation():
         ##### Reset the scene and prepare the robot for evaluation
         # The archive stores the pre-grasp: the closed config with the fingers already opened by
         # Gripper.pregrasp_clearance and the unactuated joints at 0 (generate.py)
+        # Its fingers are stored in archive order, like the genome: back to simulator order
         pregrasp_configs = torch.from_numpy(pregrasp_configs).to(device).float()
+        pregrasp_configs = self.gripper.joint_config_from_archive_order(pregrasp_configs, self.finger_dofs_idx)
         w_t_obj = torch.from_numpy(w_t_obj).to(device).float()
         w_q_obj = torch.from_numpy(w_q_obj).to(device).float()
         grasp_modes = torch.tensor(grasp_modes).to(device)

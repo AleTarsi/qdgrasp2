@@ -111,7 +111,7 @@ class Archive():
             "grasping_score": "float",
             "single_scores": ["force_endurance_score", "contact_surface_score", "obj_motion_score", "finger_vel_score", "obj_pose_resilience"],
             "behavior_descriptor": "[x,y,z,roll,pitch,yaw,grasp_mode]",
-            "pregrasp_joint_config": "[joint1, joint2, ...]",
+            "pregrasp_joint_config": "[arm_joints, finger_dofs]",
             "w_t_obj": "[x,y,z]",
             "w_q_obj": "[qw,qx,qy,qz]"
         }

@@ -103,7 +103,11 @@ class QDGrasp():
             selected_parents, parents_configs, grasp_modes, parents_w_t_objs, parents_w_q_objs = self.qd_archive.select_MAP_Elite_Success_Explorer(
                 pop_size=qd_params["pop_size"],
             )
-            
+            # The archive stores the pre-grasp fingers in archive order: back to simulator order for init_qpos
+            if parents_configs is not None:
+                parents_configs = list(gripper.joint_config_from_archive_order(
+                    np.asarray(parents_configs, dtype=float), fingers_dofs_idx))
+
             # Generate mutated genomes from selected parents and random individuals unitil reaching the population size
             genome_list, grasp_configs, grasp_modes, w_t_obj, w_q_obj = self.qd_evaluation.gen_mutated_valid_genomes(
                 selected_parents=selected_parents,
@@ -158,9 +162,10 @@ class QDGrasp():
             pregrasp_joint_config = gripper.perturbate_grasp_pose(
                 pregrasp_joint_config, fingers_dofs_idx, grasp_modes, clearance=gripper.pregrasp_clearance)
 
-            # The archive genome may store the fingers in another order than the simulator (Allegro: thumb first,
-            # for a downstream tool). pregrasp_joint_config keeps the simulator order.
+            # The archive may store the fingers in another order than the simulator (Allegro: thumb first, for a
+            # downstream tool). Both the genome fingers and the fingers of pregrasp_joint_config use the archive order.
             finger_qpos_final = gripper.finger_qpos_to_archive_order(finger_qpos_final)
+            pregrasp_joint_config = gripper.joint_config_to_archive_order(pregrasp_joint_config, fingers_dofs_idx)
 
             ordered_archive = self.qd_archive.store(
                 obj_t_tool, 
