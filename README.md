@@ -148,3 +148,14 @@ This project builds on top of:
   [arXiv:2604.22551](https://arxiv.org/abs/2604.22551)
   ([code](https://gitlab.isir.upmc.fr/kappel/genesis_compliant_manipulation),
   [trajectory dataset](https://huggingface.co/datasets/mathildekappel/trajectory_primitive))
+
+
+## License
+
+Copyright (c) 2026 Sorbonne Université, Institut des Systèmes Intelligents et de Robotique (ISIR)
+
+Licensed under the EUPL
+
+This project is distributed under the European Union Public Licence v. 1.2 (EUPL-1.2); see [LICENSE](LICENSE).
+The robot models in [assets/robot_models/](assets/robot_models/) keep their own licenses, listed in
+[assets/robot_models/README.md](assets/robot_models/README.md).
