@@ -6,11 +6,11 @@ Generates grasp poses using quality-diversity (QD) algorithms in Genesis World.
 
 ![teaser](assets/teaser.png)
 
-Currently supports the Franka hand, Allegro hand and Franka hand with UMI fingers.
+Currently supports the Franka hand,Franka hand with UMI fingers and  Allegro hand.
 
 ## Quick start
 
-You need Linux x86-64, an NVIDIA GPU, [pixi](https://pixi.sh) and `git`.
+Dependencies are managed by [pixi](https://pixi.sh).
 
 **1. Clone the repository:**
 
@@ -31,12 +31,9 @@ pixi install
 pixi run generate --object_name mug --pop_size 500
 ```
 
-The run writes its archive to `local_data/<date>_Time_<time>_mug/`.
+The run writes its archive to `local_data/<date>_Time_<time>_<object_name>/`.
 
-`--pop_size` is the number of grasps simulated in parallel in each generation, one simulation environment each
-(default: `pop_size` in `qd_params.yaml`, 5000). A run tries `pop_size` x `nb_generations` grasps, so a larger
-value fills more of the archive and finds better grasps, but each generation takes longer and needs more GPU
-memory. 500 gives a quick first run; with 10 or less the viewer opens, to watch the grasps being tested.
+`--pop_size` (population size) is the number of grasps simulated in parallel in each generation. A run tries `pop_size` x `nb_generations` grasps, so a larger value explores more grasp candidates and finds better grasps. However, increasing the population size also increases GPU memory usage and simulation time. 
 
 **4. Replay the 50 best grasps of that run:**
 
@@ -47,9 +44,12 @@ pixi run replay --render_mode
 `replay` picks the latest run in `local_data/` unless you pass `--run <folder>`. It replays the
 grasps, one environment each (max envs set to 50 by default). `--render_mode` opens the viewer and allows to inspect the grasps.
 
-### Output
+### Grasp representation
+Grasps are represented by a genome. The genome consists of wrist  + n_finger_joints values: the wrist pose in the object frame (position + quaternion) and the finger joints. 
 
-Each run writes a folder `local_data/<date>_Time_<time>_<object>/` containing:
+### Archive
+The archive stores grasp candidates sorted by scores. A behaviour descriptor (BD) is computed for each grasp candidate discretizing into bins the wrist position and the wrist orientation, but also considering the closing strategy of the hand. Between grasp candidates with the same BD, only the one with the highest score is kept in the archive. The archive is stored in `archive.jsonl` and can be filtered by different thresholds defined in `qd_params.yaml`. 
+
 
 | file | content |
 |---|---|
@@ -73,18 +73,12 @@ The setup is `Default` unless you set `SETUP_NAME`. To change the parameters, cr
 files, instead of editing `config/Default/`:
 
 ```bash
-cp -r config/Default config/my_setup                 # 1. create the setup from Default
+cp -r config/Default config/my_setup # 1. create the setup from Default
 # 2. edit config/my_setup/*.yaml: object, hand, population size, ...
-SETUP_NAME=my_setup pixi run generate --pop_size 500  # 3. run with it
+SETUP_NAME=my_setup pixi run generate  # 3. run with it
 ```
 
-A setup that does not exist yet is also created as a copy of `config/Default/` the first time you run with it.
-
-A setup uses one hand: `end_effector.yaml` holds a single entry, named by `end_effector_id` in `qd_params.yaml`. To
-run another hand, set `end_effector_id` in your setup's `qd_params.yaml` and replace the entry of its
-`end_effector.yaml` with that hand's parameters. The hand is chosen in the setup, not on the command line, so a hand
-always comes with its parameters. `config/Setup_00/` (Franka hand), `config/Setup_01/` (Allegro hand) and
-`config/Setup_02/` (UMI) are examples to copy the parameters from.
+A setup that does not exist yet is also created as a copy of `config/Default/` the first time you run with it. In config there are examples to copy the parameters from. `config/Setup_00/` (Franka hand), `config/Setup_01/` (Allegro hand) and `config/Setup_02/` (UMI).
 
 ### Objects
 
@@ -98,15 +92,9 @@ To add an object, put its mesh (`.stl`, `.ply` or `.obj`) in `$OBJ_DATA_DIR/mode
 `pixi run add_object <name>`: it writes the other files (see
 [assets/object_data/models/README.md](assets/object_data/models/README.md)).
 
-To use another dataset:
-
-```bash
-OBJ_DATA_DIR=/path/to/object_data pixi run generate --object_name <name> --pop_size 500
-```
+The environment variable `OBJ_DATA_DIR` can be set to a folder with your own objects if you want to store them outside the repository.
 
 ### Adding an end effector
-
-An end effector is identified by its `end_effector_id` (for example `franka_hand`). How to add `<end_effector_id>`:
 
 **1. Robot model.** Create a new folder `assets/robot_models/<end_effector_id>/` with your robot‘s model.
 
@@ -116,13 +104,13 @@ its `qd_params.yaml`, and replace the entry of its `end_effector.yaml` with a `<
 | key | meaning |
 |---|---|
 | `ndof`, `joint_names` | finger joints, in the MJCF's names |
-| `link_names` | finger links whose geoms count as contacts |
+| `link_names` | finger links whose geometries count as contacts |
 | `qpos_init_min`, `qpos_init_max` | range of the random initial finger joints |
 | `qpos_mirror` | joints with the same letter get the same random value; `""` means independent |
 | `qpos_min`, `qpos_max` | joint limits |
-| `tool_t_ee`, `tool_q_ee` | grasp point offset from the wrist  |
+| `tool_t_ee`, `tool_q_ee` | grasp point offset from the wrist. (Read note below the table.)  |
 | `finger_close_velocity` | target finger joint velocity while closing (m/s for slide joints, rad/s for revolute joints) |
-| `finger_endurance_force` | force (N, slide joints) or torque (Nm, revolute joints) of each finger joint holding the object during the push test, not the push itself |
+| `finger_endurance_force` | force (N, slide joints) or torque (Nm, revolute joints) of each finger joint holding the object while forces are applied to it |
 | `minimum_finger_opening` or `maximum_finger_opening` | optional: grasps outside it are invalid |
 
 The grasp point of a candidate is its wrist position plus `tool_t_ee` rotated by the wrist orientation. It sets
